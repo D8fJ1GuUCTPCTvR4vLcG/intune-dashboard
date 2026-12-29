@@ -43,6 +43,16 @@ describe('formats', () => {
     expect(german.share(1, 3)).toBe('33,3\u00a0%');
   });
 
+  it.each([
+    ['de', 'de-DE', ';'],
+    ['de', 'de-CH', ';'],
+    ['en', 'en-US', ','],
+    ['en', 'en-GB', ','],
+    ['en', 'en-CH', ';'],
+  ] as const)('knows the list separator of %s with %s', (language, locale, separator) => {
+    expect(createI18n(language, locale).listSeparator).toBe(separator);
+  });
+
   it('describes the time since a moment', () => {
     const now = Date.parse('2026-06-30T12:00:00Z');
     const ago = (minutes: number) => german.relative(new Date(now - minutes * 60_000), now);

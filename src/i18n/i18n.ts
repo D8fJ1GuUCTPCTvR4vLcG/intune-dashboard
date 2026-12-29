@@ -25,6 +25,8 @@ export interface I18n {
   /** Like t, with <b> and <code> of the message as elements. Parameters can be elements as well. */
   rich: <K extends MessageKey>(key: K, ...args: Args<K, ComponentChildren>) => ComponentChildren;
   number: (value: number) => string;
+  /** Separator that Excel expects in CSV files with this regional format. */
+  listSeparator: ',' | ';';
   /** Share of a total with one decimal place at most. */
   share: (part: number, total: number) => string;
   /** Whole percent, for axes and bars. */
@@ -90,6 +92,8 @@ export function createI18n(language: Language, locale: string = LANGUAGES[langua
     text: ([key, params]) => text(key, params),
     rich: rich as I18n['rich'],
     number: (value) => numbers.format(value),
+    // Switzerland and Liechtenstein write a decimal point, but separate lists by semicolon.
+    listSeparator: numbers.format(1.1).includes(',') || /-(CH|LI)\b/i.test(locale) ? ';' : ',',
     share: (part, total) => (total > 0 ? shares.format(part / total) : NONE),
     percent: (ratio) => percents.format(ratio),
     date: (value) => {

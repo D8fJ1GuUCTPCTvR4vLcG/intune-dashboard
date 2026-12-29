@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { FILTER_KEYS, isFiltered, noFilters, type FilterKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
+import type { I18n } from '../i18n/i18n';
 import { usePopup } from './components';
 import { Icon } from './icons';
 import { FILTER_LABELS, filterValueLabel } from './labels';
@@ -221,10 +222,12 @@ function ShareButton() {
 }
 
 export type ExportFormat = 'xlsx' | 'csv-semicolon' | 'csv-comma';
-const EXPORT_FORMATS: ExportFormat[] = ['xlsx', 'csv-semicolon', 'csv-comma'];
+/** The CSV variant that fits the regional format comes first. */
+const exportFormats = ({ listSeparator }: I18n): ExportFormat[] => ['xlsx', ...(listSeparator === ';' ? (['csv-semicolon', 'csv-comma'] as const) : (['csv-comma', 'csv-semicolon'] as const))];
 
 function ExportMenu({ count, onExport }: { count: number; onExport: (format: ExportFormat) => void }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const { open, setOpen, root, button } = usePopup();
   return (
     <div class="select" ref={root}>
@@ -234,7 +237,7 @@ function ExportMenu({ count, onExport }: { count: number; onExport: (format: Exp
       {open && (
         <div class="popover menu end" role="group" aria-label={t('exportMenu.label')}>
           <p>{t('exportMenu.selection', { count })}</p>
-          {EXPORT_FORMATS.map((format) => (
+          {exportFormats(i18n).map((format) => (
             <button
               key={format}
               type="button"
