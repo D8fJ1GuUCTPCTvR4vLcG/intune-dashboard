@@ -1,8 +1,11 @@
 import type { ComponentChildren } from 'preact';
+import type { BiosData } from '../data/useBios';
+import { ageInDays, biosName, lenovoSupportUrl, type DeviceBios } from '../domain/bios';
 import { kbUrl } from '../domain/export';
 import { isOver, versionName } from '../domain/patch';
 import { localDay } from '../domain/snapshots';
 import type { Device, SecurityAlert } from '../domain/types';
+import { BiosStatusPill, CATALOG_NOTE, INVENTORY_NOTE, SeverityPill } from './BiosView';
 import { Dialog, ExternalLink, StatusPill } from './components';
 import { patchPillLabel, RiskMeter } from './DeviceTable';
 import {
@@ -10,6 +13,7 @@ import {
   COMPANY_SOURCE_LABELS,
   complianceStatus,
   EDITION_LABELS,
+  formatAge,
   formatDate,
   formatDateTime,
   formatMonth,
@@ -50,15 +54,57 @@ function supportText({ supported, supportEnd }: Device): ComponentChildren {
   return <span class="alarm">{over ? `${supportEndLabel(supportEnd)} (abgelaufen)` : 'Beendet'}</span>;
 }
 
+function BiosSection({ item, bios, demo }: { item: DeviceBios; bios: BiosData; demo: boolean }) {
+  const { machineType, latest } = item;
+  const failed = item.status === 'failed' || (!bios.catalog.data && !bios.catalog.loading);
+  return (
+    <>
+      <h3>BIOS (Lenovo)</h3>
+      <Facts
+        facts={[
+          ['BIOS-Status', <BiosStatusPill key="status" item={item} />],
+          ['Installiertes BIOS', item.installed ?? (item.pending ? 'Wird geladen …' : '–')],
+          ['Neuestes BIOS', latest ? biosName(latest) : bios.catalog.loading ? 'Wird geladen …' : '–'],
+          ...(latest
+            ? ([
+                ['Veröffentlicht', latest.date ? `${formatDate(latest.date)} (${formatAge(ageInDays(latest.date, localDay(new Date())))})` : '–'],
+                ['Schweregrad (Lenovo)', <SeverityPill key="severity" item={item} />],
+              ] as [string, ComponentChildren][])
+            : []),
+          ['Maschinentyp', machineType ? [machineType, item.modelName].filter(Boolean).join(' · ') : 'Nicht zuordenbar'],
+          ...(machineType && !demo
+            ? ([['Support', <ExternalLink key="support" href={lenovoSupportUrl(machineType)}>Treiber und BIOS bei Lenovo</ExternalLink>]] as [string, ComponentChildren][])
+            : []),
+        ]}
+      />
+      {item.note && <p class="note">{item.note}</p>}
+      {bios.problem && <p class="note">{bios.problem.text}</p>}
+      {failed && (
+        <p>
+          <button type="button" class="linkbtn" onClick={bios.retry}>
+            Erneut versuchen
+          </button>
+        </p>
+      )}
+      <p class="note">
+        {INVENTORY_NOTE} {CATALOG_NOTE}
+      </p>
+    </>
+  );
+}
+
 interface DeviceDrawerProps {
   device: Device;
+  /** Only for Lenovo clients. */
+  biosItem: DeviceBios | null;
+  bios: BiosData;
   alerts: SecurityAlert[] | null;
   tenantName: string | null;
   demo: boolean;
   onClose: () => void;
 }
 
-export function DeviceDrawer({ device, alerts, tenantName, demo, onClose }: DeviceDrawerProps) {
+export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo, onClose }: DeviceDrawerProps) {
   const own = alerts?.filter((alert) => alert.deviceIds.includes(device.id));
   const risk = device.updateRisk;
   const releasePage = RELEASE_PAGES[device.osFamily];
@@ -123,6 +169,7 @@ export function DeviceDrawer({ device, alerts, tenantName, demo, onClose }: Devi
           ...(demo ? [] : [['Verwaltung', <ExternalLink key="intune" href={intuneUrl(device.id)}>Im Intune Admin Center öffnen</ExternalLink>] as [string, ComponentChildren]]),
         ]}
       />
+      {biosItem && <BiosSection item={biosItem} bios={bios} demo={demo} />}
       <h3>Sicherheit (Microsoft)</h3>
       <Facts
         facts={[['Bedrohungsstatus (Intune)', <><StatusPill status={THREAT_LEVEL_LABELS[device.threat]} /> <span class="muted small">{THREAT_LABELS[device.threatState] ?? ''}</span></>]]}

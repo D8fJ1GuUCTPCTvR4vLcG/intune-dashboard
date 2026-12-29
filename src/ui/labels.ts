@@ -1,4 +1,6 @@
-import { UNKNOWN_MONTH, type ListKey, type View } from '../domain/view';
+import { NO_MACHINE_TYPE } from '../domain/biosView';
+import type { BiosStatus } from '../domain/bios';
+import { UNKNOWN_MONTH, type FilterKey, type SeverityKey, type View } from '../domain/view';
 import type { AlertSeverity, AlertStatus, CompanySource, Edition, PatchLevel, SupportEnd, ThreatLevel, UpdateRiskLevel } from '../domain/types';
 
 export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'info';
@@ -47,6 +49,23 @@ export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
   unknown: 'Unbekannt',
 };
 
+export const BIOS_LABELS: Record<BiosStatus, Status> = {
+  current: { label: 'Aktuell', tone: 'good' },
+  outdated: { label: 'Veraltet', tone: 'critical' },
+  incomparable: { label: 'Nicht vergleichbar', tone: 'warning' },
+  notInCatalog: { label: 'Modell nicht im Katalog', tone: 'neutral' },
+  noData: { label: 'Keine BIOS-Daten in Intune', tone: 'neutral' },
+  failed: { label: 'Abruf fehlgeschlagen', tone: 'serious' },
+};
+
+/** Severity of a BIOS update as stated by Lenovo. */
+export const BIOS_SEVERITY_LABELS: Record<SeverityKey, Status> = {
+  critical: { label: 'Kritisch', tone: 'critical' },
+  recommended: { label: 'Empfohlen', tone: 'warning' },
+  optional: { label: 'Optional', tone: 'info' },
+  unknown: { label: 'Nicht angegeben', tone: 'neutral' },
+};
+
 const COMPLIANCE: Record<string, Status> = {
   compliant: { label: 'Konform', tone: 'good' },
   noncompliant: { label: 'Nicht konform', tone: 'critical' },
@@ -85,7 +104,7 @@ export const COMPANY_SOURCE_LABELS: Record<CompanySource, string> = {
 
 export const OWNERSHIP_LABELS: Record<string, string> = { company: 'Unternehmen', personal: 'Privat' };
 
-export const FILTER_LABELS: Record<ListKey, string> = {
+export const FILTER_LABELS: Record<FilterKey, string> = {
   company: 'Firma',
   version: 'Windows-Version',
   build: 'Windows-Build',
@@ -95,11 +114,15 @@ export const FILTER_LABELS: Record<ListKey, string> = {
   month: 'Patchmonat',
   risk: 'Update-Risiko',
   threat: 'Bedrohungsstatus',
+  bios: 'BIOS-Status',
+  severity: 'BIOS-Schweregrad',
+  machine: 'Maschinentyp',
 };
 
 export const VIEW_LABELS: Record<View, string> = {
   overview: 'Übersicht',
   patches: 'Updates',
+  bios: 'BIOS',
   alerts: 'Sicherheit',
   permissions: 'Berechtigungen',
 };
@@ -135,7 +158,7 @@ export const monthLabel = (month: string): string => (month === UNKNOWN_MONTH ? 
 export const supportEndLabel = (end: SupportEnd): string => (end === 'ended' ? 'beendet' : end === null ? '–' : formatDate(end));
 
 /** Text for a filter value in chips. */
-export function filterValueLabel(key: ListKey, value: string): string {
+export function filterValueLabel(key: FilterKey, value: string): string {
   switch (key) {
     case 'status':
       return PATCH_LABELS[value as PatchLevel].label;
@@ -143,6 +166,12 @@ export function filterValueLabel(key: ListKey, value: string): string {
       return UPDATE_RISK_LABELS[value as UpdateRiskLevel].label;
     case 'threat':
       return THREAT_LEVEL_LABELS[value as ThreatLevel].label;
+    case 'bios':
+      return BIOS_LABELS[value as BiosStatus].label;
+    case 'severity':
+      return BIOS_SEVERITY_LABELS[value as SeverityKey].label;
+    case 'machine':
+      return value === NO_MACHINE_TYPE ? 'Nicht zuordenbar' : value;
     case 'month':
       return monthLabel(value);
     case 'version':
@@ -151,6 +180,9 @@ export function filterValueLabel(key: ListKey, value: string): string {
       return value;
   }
 }
+
+/** "vor 3 Tagen" or "heute". */
+export const formatAge = (days: number | null): string => (days === null ? '–' : relativeFormat.format(-days, 'day'));
 
 /** "24H2 (Windows 11)" becomes "Windows 11 24H2". */
 export const versionKeyLabel = (key: string): string => key.replace(/^(.+) \((.+)\)$/, '$2 $1');

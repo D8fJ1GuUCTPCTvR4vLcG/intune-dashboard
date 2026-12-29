@@ -4,14 +4,18 @@ import type { Feature } from '../auth/scopes';
 import type { AuthService } from '../auth/service';
 import { isOutdated } from '../data/releases';
 import type { DataSource } from '../data/source';
+import { useBios } from '../data/useBios';
 import { useDashboard } from '../data/useDashboard';
+import { assessBios, isLenovo } from '../domain/bios';
+import { biosMatches, biosOptions, filterBios, sortBios } from '../domain/biosView';
 import type { Device } from '../domain/types';
-import { filterDevices, filterKey, formatHash, parseHash, sortDevices } from '../domain/view';
+import { filterDevices, filterKey, filterOptions, formatHash, parseHash, sortDevices, type FilterKey, type SnapshotKey } from '../domain/view';
+import { BiosView } from './BiosView';
 import { CatalogDialog } from './CatalogDialog';
 import { Card, Empty, ProblemMessage, Skeletons, type HandlersFor } from './components';
 import { DeviceDrawer } from './DeviceDrawer';
-import { exportDevices } from './download';
-import { FilterBar, type ExportFormat, type Update } from './FilterBar';
+import { exportBios, exportDevices } from './download';
+import { FilterBar, type ExportFormat, type OptionsOf, type Update } from './FilterBar';
 import { Header } from './Header';
 import { formatDateTime, formatNumber, VIEW_LABELS } from './labels';
 import { Overview } from './Overview';
@@ -38,6 +42,9 @@ function useRoute() {
   return { ...route, update };
 }
 
+const MORE_FILTERS: FilterKey[] = ['version', 'build', 'manufacturer'];
+const MORE_BIOS_FILTERS: FilterKey[] = ['machine', 'bios', 'severity', 'version', 'build'];
+
 export function Dashboard({ source, auth, consented }: { source: DataSource; auth: AuthService | null; consented: Feature[] }) {
   const data = useDashboard(source, consented);
   const { view, section, state, update } = useRoute();
@@ -47,10 +54,26 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const demo = auth === null;
 
   const all = data.devices.data;
-  const key = filterKey(state);
+  const key = filterKey(view, state);
   const filters = useMemo(() => parseHash(key).state, [key]);
   const devices = useMemo(() => filterDevices(all ?? [], filters), [all, filters]);
   const loaded = all !== null;
+
+  const onBios = view === 'bios';
+  const lenovo = useMemo(() => (all ?? []).filter(isLenovo), [all]);
+  const lenovoIds = useMemo(() => lenovo.map((device) => device.id), [lenovo]);
+  const bios = useBios(source, lenovoIds, onBios && !data.devices.loading, selected && isLenovo(selected) ? selected.id : null);
+  const { readings } = bios;
+  const biosCatalog = bios.catalog.data;
+  const biosAll = useMemo(() => (onBios ? lenovo.map((device) => assessBios(device, readings.get(device.id), biosCatalog)) : []), [onBios, lenovo, readings, biosCatalog]);
+  const biosItems = useMemo(() => filterBios(biosAll, filters), [biosAll, filters]);
+  const optionsOf = useCallback<OptionsOf>(
+    (name) =>
+      name === 'machine' || name === 'bios' || name === 'severity'
+        ? biosOptions(biosAll, filters, name)
+        : filterOptions(onBios ? biosMatches(biosAll, filters) : (all ?? []), filters, name as SnapshotKey),
+    [all, onBios, biosAll, filters],
+  );
 
   useEffect(() => {
     document.title = `${VIEW_LABELS[view]} – Windows Dashboard (Intune)`;
@@ -63,7 +86,12 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
     shownView.current = view;
   }, [section, loaded, view]);
 
-  const { refresh } = data;
+  const { refresh: refreshDevices } = data;
+  const { reset: resetBios } = bios;
+  const refresh = useCallback(() => {
+    resetBios();
+    refreshDevices();
+  }, [resetBios, refreshDevices]);
   const report = useCallback((error: unknown) => setNotice(AUTH_MESSAGES[classifyAuthError(error)].text), []);
   const handlers = useCallback<HandlersFor>(
     (feature) => ({
@@ -76,14 +104,16 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   );
 
   const onExport = (format: ExportFormat) => {
-    exportDevices(format, { devices: sortDevices(devices, state), state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo }).catch(() =>
+    const context = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo };
+    const done = onBios ? exportBios(format, sortBios(biosItems, state), biosCatalog, context) : exportDevices(format, sortDevices(devices, state), context);
+    done.catch(() =>
       setNotice('Der Export ist fehlgeschlagen. Bitte laden Sie die Seite neu und versuchen Sie es erneut.'),
     );
   };
 
   const catalog = data.catalog.data;
   const onDashboard = view !== 'permissions';
-  const needsDevices = view === 'overview' || view === 'patches';
+  const needsDevices = view === 'overview' || view === 'patches' || onBios;
 
   return (
     <>
@@ -103,8 +133,8 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         </div>
       )}
       <div class="app">
-        <Header data={data} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
-        {all && onDashboard && <FilterBar devices={all} state={state} update={update} results={devices.length} onExport={onExport} />}
+        <Header data={{ ...data, refresh }} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
+        {all && onDashboard && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
         <main id="main" tabIndex={-1}>
           {notice && (
             <div class="banner" role="alert">
@@ -144,6 +174,9 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           {all && all.length > 0 && view === 'patches' && (
             <UpdatesView catalog={data.catalog} devices={devices} buildDevices={filterDevices(all, { ...state, build: [] })} state={state} update={update} />
           )}
+          {all && all.length > 0 && onBios && (
+            <BiosView bios={bios} all={biosAll} items={biosItems} filters={filters} state={state} update={update} handlers={{ ...handlers('core'), retry: bios.retry }} onSelect={setSelected} />
+          )}
           {view === 'alerts' && (
             <SecurityView data={data} devices={devices} threatDevices={filterDevices(all ?? [], { ...state, threat: [] })} state={state} update={update} handlers={handlers} onSelect={setSelected} />
           )}
@@ -159,11 +192,12 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
                 ? 'Windows-Releasedaten werden geladen'
                 : 'Windows-Releasedaten nicht verfügbar'}
           </span>
+          {onBios && biosCatalog && <span>{`Lenovo-BIOS-Daten: Stand ${formatDateTime(biosCatalog.generatedAt)}${isOutdated(biosCatalog, new Date()) ? ' (veraltet)' : ''}`}</span>}
           {data.skus.problem && <span>Edition nicht verfügbar</span>}
           {data.refreshedAt && <span>Gerätedaten: {formatDateTime(data.refreshedAt)}</span>}
         </Footer>
       </div>
-      {selected && <DeviceDrawer device={selected} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={() => setSelected(null)} />}
+      {selected && <DeviceDrawer device={selected} biosItem={isLenovo(selected) ? assessBios(selected, readings.get(selected.id), biosCatalog) : null} bios={bios} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={() => setSelected(null)} />}
       {catalogOpen && <CatalogDialog catalog={data.catalog} onClose={() => setCatalogOpen(false)} />}
     </>
   );

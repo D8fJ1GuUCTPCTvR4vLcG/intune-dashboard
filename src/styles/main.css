@@ -160,6 +160,9 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; color
 /* Messages */
 .banner { padding: 10px 14px; border-radius: 10px; font-size: 13px; border: 1px solid color-mix(in srgb, var(--warning) 60%, transparent); background: color-mix(in srgb, var(--warning) 10%, var(--surface)); }
 .banner summary { min-height: 24px; }
+.banner.row { justify-content: space-between; }
+.banner.progress { display: grid; gap: 8px; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .problem { display: grid; gap: 8px; justify-items: start; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--critical) 60%, transparent); background: color-mix(in srgb, var(--critical) 8%, var(--surface)); }
 .banner .problem { border: 0; background: none; padding: 8px 0 0; }
 .empty { color: var(--text-2); font-size: 13px; padding: 24px 0; text-align: center; }
@@ -191,6 +194,8 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; color
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; text-align: start;
   display: flex; flex-direction: column; gap: 4px; min-height: 104px;
 }
+/* Five equal tiles */
+.grid-kpi.even { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 button.tile:hover { border-color: var(--border-strong); background: color-mix(in srgb, var(--surface-hover) 50%, var(--surface)); }
 .tile[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .tile .label { font-size: 12.5px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
@@ -292,6 +297,12 @@ button.hbar:hover { background: var(--surface-hover); }
 .hbar .bar { background: var(--series-1); }
 .hbar .pct { text-align: end; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
+/* Release ages of the BIOS view */
+.ages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ages > div { display: flex; flex-direction: column-reverse; padding: 4px 0; }
+.ages dt { font-size: 12px; color: var(--text-2); }
+.ages dd { font-size: 24px; font-weight: 650; line-height: 1.2; }
+
 /* Alerts */
 .alerts { display: grid; gap: 8px; }
 .alert { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); text-align: start; width: 100%; }
@@ -317,10 +328,14 @@ button.hbar:hover { background: var(--surface-hover); }
 .devices .sub { color: var(--text-2); font-size: 12px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .devices .device-name { border: 0; background: transparent; padding: 0; font-weight: 550; text-align: start; min-height: 20px; }
 .devices tr:hover .device-name { text-decoration: underline; }
+/* Many columns: headings may wrap */
+.devices.compact th, .devices.compact td { padding-inline: 6px; }
+.devices.compact thead th { white-space: normal; vertical-align: bottom; }
+.devices.compact thead button { text-align: start; }
 .devices .number, .mini-table .number { text-align: end; font-variant-numeric: tabular-nums; }
 .mini-table th, .mini-table td { text-align: start; padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .mini-table tbody th { font-weight: 500; }
-.mini-table .linkbtn { padding: 0; font-size: inherit; font-weight: inherit; }
+.mini-table .linkbtn { padding: 0; margin-block: -3px; font-size: inherit; font-weight: inherit; }
 .table-wrap + .note, .kv + .note { margin-top: 8px; }
 .content > .note + .table-wrap { margin-top: 12px; }
 .nowrap { white-space: nowrap; }
@@ -354,6 +369,10 @@ dialog .content { padding: 16px 18px 24px; }
 @media (max-width: 1100px) {
   .grid-kpi { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tile.hero { grid-column: 1 / -1; grid-row: auto; }
+}
+@media (max-width: 900px) {
+  .grid-kpi.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-kpi.even > :first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 860px) {
   .app { padding: 0 12px 32px; }

@@ -1,4 +1,5 @@
 // CSV and Excel export of the current view. Both formats share one column definition.
+import { ageInDays, biosName, type DeviceBios } from './bios';
 import { csvCell } from './csv';
 import { versionName } from './patch';
 import type { Device } from './types';
@@ -15,17 +16,17 @@ export interface ExportLabels {
   ownership: (device: Device) => string;
 }
 
-interface Column {
+export interface Column<T> {
   header: string;
   /** Width in Excel, in characters. */
   width: number;
-  value: (device: Device) => Cell;
+  value: (item: T) => Cell;
 }
 
 /** Support article of an update. */
 export const kbUrl = (kb: string): string => `https://support.microsoft.com/help/${kb.replace(/\D/g, '')}`;
 
-export const exportColumns = (labels: ExportLabels, tenant: string | null): Column[] => [
+export const exportColumns = (labels: ExportLabels, tenant: string | null): Column<Device>[] => [
   { header: 'Gerät', width: 22, value: (d) => d.name },
   { header: 'Firma', width: 22, value: (d) => d.company },
   { header: 'Quelle der Firma', width: 24, value: labels.companySource },
@@ -59,9 +60,37 @@ export const exportColumns = (labels: ExportLabels, tenant: string | null): Colu
   { header: 'Intune-Geräte-ID', width: 38, value: (d) => d.id },
 ];
 
-export const exportRows = (devices: readonly Device[], columns: Column[]): Cell[][] => [
+export interface BiosExportLabels {
+  status: (item: DeviceBios) => string;
+  severity: (item: DeviceBios) => string;
+  supportUrl: (item: DeviceBios) => string | null;
+}
+
+export const biosExportColumns = (labels: BiosExportLabels, tenant: string | null, today: string): Column<DeviceBios>[] => [
+  { header: 'Gerät', width: 22, value: ({ device }) => device.name },
+  { header: 'Firma', width: 22, value: ({ device }) => device.company },
+  { header: 'Mandant', width: 20, value: () => tenant },
+  { header: 'Benutzer (UPN)', width: 30, value: ({ device }) => device.upn },
+  { header: 'Benutzername', width: 20, value: ({ device }) => device.user },
+  { header: 'Modell (Intune)', width: 18, value: ({ device }) => device.model },
+  { header: 'Modellname (Lenovo)', width: 30, value: (item) => item.modelName },
+  { header: 'Maschinentyp', width: 13, value: (item) => item.machineType },
+  { header: 'Seriennummer', width: 18, value: ({ device }) => device.serialNumber },
+  { header: 'Installiertes BIOS', width: 22, value: (item) => item.installed },
+  { header: 'Neuestes BIOS', width: 20, value: (item) => item.latest && biosName(item.latest) },
+  { header: 'Veröffentlicht', width: 13, value: (item) => item.latest?.date ?? null },
+  { header: 'Tage seit Veröffentlichung', width: 13, value: (item) => ageInDays(item.latest?.date ?? null, today) },
+  { header: 'Schweregrad (Lenovo)', width: 16, value: labels.severity },
+  { header: 'BIOS-Status', width: 26, value: labels.status },
+  { header: 'Hinweis', width: 60, value: (item) => item.note },
+  { header: 'Letzte Synchronisierung', width: 22, value: ({ device }) => device.lastSync },
+  { header: 'Lenovo-Support', width: 60, value: labels.supportUrl },
+  { header: 'Intune-Geräte-ID', width: 38, value: ({ device }) => device.id },
+];
+
+export const exportRows = <T>(items: readonly T[], columns: Column<T>[]): Cell[][] => [
   columns.map((column) => column.header),
-  ...devices.map((device) => columns.map((column) => column.value(device))),
+  ...items.map((item) => columns.map((column) => column.value(item))),
 ];
 
 /** The byte order mark makes Excel read the file as UTF-8. */

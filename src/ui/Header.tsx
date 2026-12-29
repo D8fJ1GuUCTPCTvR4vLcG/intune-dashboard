@@ -73,7 +73,7 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
       {demo ? <span class="badge mock">Demo-Daten</span> : <span class="badge live">Live · Graph</span>}
       <nav class="nav" aria-label="Bereiche">
         {VIEWS.filter((item) => !demo || item !== 'permissions').map((item) => (
-          <a key={item} href={formatHash(item, state)} aria-current={item === view ? 'page' : undefined}>
+          <a key={item} href={formatHash(item, (item === 'bios') === (view === 'bios') ? state : { ...state, page: 1 })} aria-current={item === view ? 'page' : undefined}>
             {VIEW_LABELS[item]}
             {item === 'alerts' && openAlerts > 0 && (
               <span class="count-badge" title={`${formatNumber(openAlerts)} offene Microsoft-Sicherheitsalarme`}>

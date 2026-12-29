@@ -1,7 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { filterOptions, isFiltered, LIST_KEYS, noFilters, type SnapshotKey, type ViewState } from '../domain/view';
-import type { Device } from '../domain/types';
+import { FILTER_KEYS, isFiltered, noFilters, type FilterKey, type ViewState } from '../domain/view';
 import { usePopup } from './components';
 import { Icon } from './icons';
 import { FILTER_LABELS, filterValueLabel, formatNumber } from './labels';
@@ -22,19 +21,22 @@ function moveFocus(event: KeyboardEvent) {
   next.focus();
 }
 
+/** Values of a filter with the number of devices. */
+export type OptionsOf = (key: FilterKey) => [string, number][];
+
 interface MultiSelectProps {
-  name: SnapshotKey;
-  devices: Device[];
+  name: FilterKey;
+  optionsOf: OptionsOf;
   state: ViewState;
   update: Update;
   /** Shows the selection in the button and offers an entry for all values. */
   picker?: string;
 }
 
-function MultiSelect({ name, devices, state, update, picker }: MultiSelectProps) {
+function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProps) {
   const { open, setOpen, root, button } = usePopup();
   const [search, setSearch] = useState('');
-  const options = useMemo(() => (open ? filterOptions(devices, state, name) : []), [open, devices, state, name]);
+  const options = useMemo(() => (open ? optionsOf(name) : []), [open, optionsOf, name]);
   const selected = state[name];
   const label = FILTER_LABELS[name];
   const onChange = (values: string[]) => update({ [name]: values });
@@ -267,7 +269,7 @@ const Chip = ({ label, value, onRemove }: { label: string; value?: string; onRem
 );
 
 function Chips({ state, update }: { state: ViewState; update: Update }) {
-  const chips: ComponentChildren[] = LIST_KEYS.flatMap((key) =>
+  const chips: ComponentChildren[] = FILTER_KEYS.flatMap((key) =>
     state[key].map((value) => (
       <Chip key={`${key}:${value}`} label={FILTER_LABELS[key]} value={filterValueLabel(key, value)} onRemove={() => update({ [key]: state[key].filter((item) => item !== value) })} />
     )),
@@ -294,31 +296,31 @@ function Chips({ state, update }: { state: ViewState; update: Update }) {
 }
 
 interface FilterBarProps {
-  devices: Device[];
+  /** Filters behind the button "Weitere Filter". */
+  more: readonly FilterKey[];
+  optionsOf: OptionsOf;
   state: ViewState;
   update: Update;
   results: number;
   onExport: (format: ExportFormat) => void;
 }
 
-const MORE: SnapshotKey[] = ['version', 'build', 'manufacturer'];
-
-export function FilterBar({ devices, state, update, results, onExport }: FilterBarProps) {
-  const [more, setMore] = useState(false);
-  const active = MORE.reduce((sum, key) => sum + state[key].length, 0);
+export function FilterBar({ more, optionsOf, state, update, results, onExport }: FilterBarProps) {
+  const [open, setOpen] = useState(false);
+  const active = more.reduce((sum, key) => sum + state[key].length, 0);
   return (
     <div class="filterbar" role="search" aria-label="Filter und Suche">
-      <MultiSelect name="company" devices={devices} state={state} update={update} picker="Alle Firmen" />
+      <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker="Alle Firmen" />
       <SearchBox value={state.q} update={update} results={results} />
-      <button type="button" class="btn" aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(!more)}>
+      <button type="button" class="btn" aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
         <Icon name="filter" /> Weitere Filter
         {active > 0 && <span class="count-badge">{active}</span>}
       </button>
       <ShareButton />
       <ExportMenu count={results} onExport={onExport} />
-      <div id="more-filters" class="more" hidden={!more}>
-        {MORE.map((key) => (
-          <MultiSelect key={key} name={key} devices={devices} state={state} update={update} />
+      <div id="more-filters" class="more" hidden={!open}>
+        {more.map((key) => (
+          <MultiSelect key={key} name={key} optionsOf={optionsOf} state={state} update={update} />
         ))}
       </div>
       {isFiltered(state) && <Chips state={state} update={update} />}

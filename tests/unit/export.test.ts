@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { exportColumns, exportRows, toCsv, type ExportLabels } from '../../src/domain/export';
+import type { DeviceBios } from '../../src/domain/bios';
+import { biosExportColumns, exportColumns, exportRows, toCsv, type ExportLabels } from '../../src/domain/export';
 import { toXlsx } from '../../src/domain/xlsx';
 import { device } from './fixtures';
 
@@ -21,6 +22,25 @@ describe('csv', () => {
     expect(lines[0]).toMatch(/^\uFEFF?Gerät;Firma;Quelle der Firma;Mandant;/);
     expect(lines[1]).toContain(`"'=HYPERLINK(""http://test.example"")";'+1;x;Testmandant;`);
     expect(new Set(columns.map((column) => column.header)).size).toBe(columns.length);
+  });
+});
+
+describe('BIOS export', () => {
+  it('contains the comparison and neutralizes formulas', () => {
+    const latest = { id: 'N9AET58', family: 'N9AE', code: '58', number: '1.58', date: '2026-06-01', severity: 1 as const };
+    const item: DeviceBios = {
+      device: device({ name: '=1+1' }), machineType: '21ZA', modelName: 'ThinkPad Test', installed: '@N9AET50W', latest, status: 'outdated', pending: false, note: '',
+    };
+    const biosColumns = biosExportColumns({ status: () => 'Veraltet', severity: () => 'Kritisch', supportUrl: () => 'https://support.example' }, null, '2026-06-30');
+    const [header = [], line = []] = exportRows([item], biosColumns);
+    const value = (name: string) => line[header.indexOf(name)];
+    expect(value('Neuestes BIOS')).toBe('1.58 (N9AET58)');
+    expect(value('Tage seit Veröffentlichung')).toBe(29);
+    expect(value('BIOS-Status')).toBe('Veraltet');
+    expect(new Set(header).size).toBe(header.length);
+    const csv = toCsv([header, line], ';');
+    expect(csv).toContain("'=1+1;");
+    expect(csv).toContain(";'@N9AET50W;");
   });
 });
 

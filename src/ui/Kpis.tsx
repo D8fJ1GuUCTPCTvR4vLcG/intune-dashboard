@@ -80,7 +80,7 @@ export const RiskBar = ({ kpis, state, update }: { kpis: Kpis; state: ViewState;
   />
 );
 
-function Tile({ label, tone, value, foot, pressed, onClick }: { label: string; tone?: Tone; value: string; foot: ComponentChildren; pressed: boolean; onClick: () => void }) {
+export function Tile({ label, tone, value, foot, pressed, onClick }: { label: string; tone?: Tone; value: string; foot: ComponentChildren; pressed: boolean; onClick: () => void }) {
   return (
     <button type="button" class="tile" aria-pressed={pressed} onClick={onClick}>
       <span class="label">

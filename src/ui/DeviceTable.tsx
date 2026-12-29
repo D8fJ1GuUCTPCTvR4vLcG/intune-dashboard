@@ -3,12 +3,13 @@ import { useMemo } from 'preact/hooks';
 import { versionName } from '../domain/patch';
 import { parseSearch } from '../domain/search';
 import type { Device } from '../domain/types';
-import { PAGE_SIZES, paginate, sortDevices, type SortKey, type ViewState } from '../domain/view';
+import { paginate, sortDevices, type SortKey, type ViewState } from '../domain/view';
 import { Card, Empty, Highlight, StatusPill } from './components';
 import type { Update } from './FilterBar';
+import { Pager, SortHeader, type SortColumn } from './table';
 import { complianceStatus, formatDateTime, formatMonth, formatNumber, PATCH_LABELS, relativeTime, UPDATE_RISK_LABELS } from './labels';
 
-const COLUMNS: { key: SortKey; label: string; descendingFirst?: boolean }[] = [
+const COLUMNS: SortColumn<SortKey>[] = [
   { key: 'name', label: 'Gerät' },
   { key: 'company', label: 'Firma' },
   { key: 'user', label: 'Benutzer' },
@@ -48,11 +49,6 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
   const sorted = useMemo(() => sortDevices(devices, { sort, descending }), [devices, sort, descending]);
   const { items, page, pages } = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseSearch(state.q), [state.q]);
-  const first = (page - 1) * state.size;
-  const turn = (next: number) => {
-    update({ page: next });
-    document.getElementById('devices')?.scrollIntoView();
-  };
   const sub = (content: ComponentChildren) => <div class="sub">{content}</div>;
   return (
     <Card title="Geräte" sub={<span role="status">{`${formatNumber(devices.length)} Treffer · Zeile anklicken für Details`}</span>} id="devices">
@@ -64,16 +60,9 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
             <table class="devices">
               <thead>
                 <tr>
-                  {COLUMNS.map(({ key, label, descendingFirst = false }) => {
-                    const active = sort === key;
-                    return (
-                      <th key={key} scope="col" class={active ? 'sorted' : ''} aria-sort={active ? (descending ? 'descending' : 'ascending') : 'none'}>
-                        <button type="button" onClick={() => update({ sort: key, descending: active ? !descending : descendingFirst })}>
-                          {label} <span aria-hidden="true">{active && !descending ? '▲' : '▼'}</span>
-                        </button>
-                      </th>
-                    );
-                  })}
+                  {COLUMNS.map((column) => (
+                    <SortHeader key={column.key} column={column} state={state} update={update} />
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -138,31 +127,7 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
               </tbody>
             </table>
           </div>
-          <nav class="pager" aria-label="Seiten">
-            <span class="num">
-              {formatNumber(first + 1)}–{formatNumber(first + items.length)} von {formatNumber(devices.length)}
-            </span>
-            <span class="spacer" />
-            <label>
-              Zeilen{' '}
-              <select value={state.size} onChange={(event) => update({ size: Number(event.currentTarget.value) })}>
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" class="btn" disabled={page === 1} onClick={() => turn(page - 1)}>
-              Zurück
-            </button>
-            <span class="num">
-              Seite {formatNumber(page)} von {formatNumber(pages)}
-            </span>
-            <button type="button" class="btn" disabled={page === pages} onClick={() => turn(page + 1)}>
-              Weiter
-            </button>
-          </nav>
+          <Pager total={devices.length} page={page} pages={pages} size={state.size} update={update} />
         </>
       )}
       <p class="note">Die KB-Nummer ist aus Build und Revision abgeleitet. Intune liefert kein vollständiges Inventar installierter Updates.</p>

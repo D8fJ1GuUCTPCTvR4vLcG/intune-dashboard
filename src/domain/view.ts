@@ -1,5 +1,6 @@
 // State of the page: view, filters, search, sorting and paging. It lives in the URL fragment, which
 // browsers never send to the web server.
+import { BIOS_STATUSES } from './bios';
 import { matchesSearch, parseSearch } from './search';
 import { PATCH_LEVELS, THREAT_LEVELS, UPDATE_RISK_LEVELS, type Device } from './types';
 
@@ -8,22 +9,32 @@ export const SNAPSHOT_KEYS = ['company', 'version', 'build', 'manufacturer'] as 
 export type SnapshotKey = (typeof SNAPSHOT_KEYS)[number];
 export const LIST_KEYS = [...SNAPSHOT_KEYS, 'os', 'status', 'month', 'risk', 'threat'] as const;
 export type ListKey = (typeof LIST_KEYS)[number];
+/** Filters of the BIOS view only, because the other views must not wait for BIOS data. */
+export const BIOS_KEYS = ['bios', 'severity', 'machine'] as const;
+export type BiosKey = (typeof BIOS_KEYS)[number];
+export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS] as const;
+export type FilterKey = (typeof FILTER_KEYS)[number];
+
+export const SEVERITY_KEYS = ['critical', 'recommended', 'optional', 'unknown'] as const;
+export type SeverityKey = (typeof SEVERITY_KEYS)[number];
 
 export const SORT_KEYS = ['name', 'company', 'user', 'build', 'months', 'sync', 'compliance', 'risk'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
+export const BIOS_SORT_KEYS = ['name', 'company', 'user', 'model', 'machine', 'serial', 'installed', 'latest', 'released', 'severity', 'bios', 'sync'] as const;
+export type BiosSortKey = (typeof BIOS_SORT_KEYS)[number];
 export const PAGE_SIZES = [25, 50, 100, 250] as const;
 
-export interface ViewState extends Record<ListKey, string[]> {
+export interface ViewState extends Record<FilterKey, string[]> {
   q: string;
   sync: 'any' | 'stale' | 'active';
   unsupported: boolean;
-  sort: SortKey;
+  sort: SortKey | BiosSortKey;
   descending: boolean;
   page: number;
   size: number;
 }
 
-export const VIEWS = ['overview', 'patches', 'alerts', 'permissions'] as const;
+export const VIEWS = ['overview', 'patches', 'bios', 'alerts', 'permissions'] as const;
 export type View = (typeof VIEWS)[number];
 
 export interface Route {
@@ -39,7 +50,7 @@ const MOVED: Record<string, [View, string]> = {
   risk: ['alerts', 'threats'],
 };
 
-const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [] };
+const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [], bios: [], severity: [], machine: [] };
 
 /** Filters that a click on a tile, chart or alert sets. Company, search, sorting and paging stay. */
 export const noDrillDown = () => ({ ...NO_LISTS, sync: 'any', unsupported: false }) satisfies Partial<ViewState>;
@@ -47,46 +58,63 @@ export const noDrillDown = () => ({ ...NO_LISTS, sync: 'any', unsupported: false
 /** Everything that "reset filters" clears. */
 export const noFilters = () => ({ ...noDrillDown(), company: [], q: '' }) satisfies Partial<ViewState>;
 
-export const defaultState = (): ViewState => ({ ...noFilters(), sort: 'risk', descending: true, page: 1, size: 50 });
+export const defaultState = (view: View = 'overview'): ViewState => ({
+  ...noFilters(),
+  ...(view === 'bios' ? { sort: 'bios', descending: false } : { sort: 'risk', descending: true }),
+  page: 1,
+  size: 50,
+});
+
+const sortKeysOf = (view: View): readonly ViewState['sort'][] => (view === 'bios' ? BIOS_SORT_KEYS : SORT_KEYS);
+const filterKeysOf = (view: View): readonly FilterKey[] => (view === 'bios' ? FILTER_KEYS : LIST_KEYS);
 
 export const isFiltered = (state: ViewState): boolean =>
-  LIST_KEYS.some((key) => state[key].length > 0) || state.q.trim() !== '' || state.sync !== 'any' || state.unsupported;
+  FILTER_KEYS.some((key) => state[key].length > 0) || state.q.trim() !== '' || state.sync !== 'any' || state.unsupported;
 
 export const toggle = (list: readonly string[], value: string): string[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
-const ALLOWED: Partial<Record<ListKey, readonly string[]>> = { status: PATCH_LEVELS, risk: UPDATE_RISK_LEVELS, threat: THREAT_LEVELS };
+const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
+  status: PATCH_LEVELS,
+  risk: UPDATE_RISK_LEVELS,
+  threat: THREAT_LEVELS,
+  bios: BIOS_STATUSES,
+  severity: SEVERITY_KEYS,
+};
 
 export function parseHash(hash: string): Route {
   const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(query);
-  const state = defaultState();
-  for (const key of LIST_KEYS) {
+  const [view, section] = MOVED[path] ?? [VIEWS.find((item) => item === path) ?? 'overview', null];
+  const state = defaultState(view);
+  for (const key of filterKeysOf(view)) {
     state[key] = [...new Set(params.getAll(key).filter((value) => value !== '' && (ALLOWED[key]?.includes(value) ?? true)))];
   }
   state.q = params.get('q') ?? '';
   const sync = params.get('sync');
   if (sync === 'stale' || sync === 'active') state.sync = sync;
   state.unsupported = params.get('unsupported') === '1';
-  state.sort = SORT_KEYS.find((key) => key === params.get('sort')) ?? state.sort;
+  state.sort = sortKeysOf(view).find((key) => key === params.get('sort')) ?? state.sort;
   state.descending = params.has('dir') ? params.get('dir') === 'desc' : state.descending;
   const page = Number(params.get('page'));
   if (Number.isInteger(page) && page > 0) state.page = page;
   state.size = PAGE_SIZES.find((size) => size === Number(params.get('size'))) ?? state.size;
-  const [view, section] = MOVED[path] ?? [VIEWS.find((item) => item === path) ?? 'overview', null];
   return { view, section, state };
 }
 
 /** Only values that differ from the default are written, so links stay short. */
 export function formatHash(view: View, state: ViewState): string {
-  const base = defaultState();
+  const base = defaultState(view);
   const params = new URLSearchParams();
-  for (const key of LIST_KEYS) for (const value of state[key]) params.append(key, value);
+  for (const key of filterKeysOf(view)) for (const value of state[key]) params.append(key, value);
   if (state.q) params.set('q', state.q);
   if (state.sync !== 'any') params.set('sync', state.sync);
   if (state.unsupported) params.set('unsupported', '1');
-  if (state.sort !== base.sort) params.set('sort', state.sort);
-  if (state.descending !== base.descending) params.set('dir', state.descending ? 'desc' : 'asc');
+  // The BIOS table has other columns, so its order does not carry over.
+  if (sortKeysOf(view).includes(state.sort)) {
+    if (state.sort !== base.sort) params.set('sort', state.sort);
+    if (state.descending !== base.descending) params.set('dir', state.descending ? 'desc' : 'asc');
+  }
   if (state.page !== base.page) params.set('page', String(state.page));
   if (state.size !== base.size) params.set('size', String(state.size));
   const query = params.toString();
@@ -94,9 +122,9 @@ export function formatHash(view: View, state: ViewState): string {
 }
 
 /** Text that only changes with the filters, not with sorting or paging. */
-export const filterKey = (state: ViewState): string => {
-  const { sort, descending, page, size } = defaultState();
-  return formatHash('overview', { ...state, sort, descending, page, size });
+export const filterKey = (view: View, state: ViewState): string => {
+  const { sort, descending, page, size } = defaultState(view);
+  return formatHash(view, { ...state, sort, descending, page, size });
 };
 
 /** Everything a snapshot filter can be applied to: devices and aggregated snapshot rows. */
@@ -126,7 +154,7 @@ const VALUE: Record<ListKey, (device: Device) => string | undefined> = {
 };
 
 /** Values within one filter are alternatives; different filters must all match. */
-function listMatcher<K extends ListKey, T>(keys: readonly K[], values: Record<K, (item: T) => string | undefined>, state: Record<K, string[]>) {
+export function listMatcher<K extends FilterKey, T>(keys: readonly K[], values: Record<K, (item: T) => string | undefined>, state: Record<K, string[]>) {
   const active = keys.filter((key) => state[key].length > 0).map((key) => [values[key], new Set<string | undefined>(state[key])] as const);
   return (item: T) => active.every(([value, selected]) => selected.has(value(item)));
 }
@@ -149,11 +177,13 @@ export function filterDevices(devices: readonly Device[], state: ViewState): Dev
 
 /** Options of one filter with counts that respect all other filters. */
 export function filterOptions(devices: readonly Device[], state: ViewState, key: SnapshotKey): [string, number][] {
-  const counts = new Map(state[key].map((value) => [value, 0]));
-  for (const device of filterDevices(devices, { ...state, [key]: [] })) {
-    const value = SNAPSHOT_VALUE[key](device);
-    counts.set(value, (counts.get(value) ?? 0) + 1);
-  }
+  return countValues(filterDevices(devices, { ...state, [key]: [] }).map(SNAPSHOT_VALUE[key]), state[key], key);
+}
+
+/** Selected values stay in the list even if no item has them any more. */
+export function countValues(values: readonly string[], selected: readonly string[], key: FilterKey): [string, number][] {
+  const counts = new Map(selected.map((value) => [value, 0]));
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
   const direction = key === 'version' || key === 'build' ? -1 : 1;
   return [...counts].sort(([a], [b]) => direction * a.localeCompare(b, 'de', { numeric: true }));
 }
@@ -171,11 +201,14 @@ const SORT_VALUE: Record<SortKey, (device: Device) => string | number | null> = 
 
 const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 
-/** Missing values come last in both directions. Equal values are ordered by device name. */
-export function sortDevices(devices: readonly Device[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>): Device[] {
+export const sortDevices = (devices: readonly Device[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>): Device[] =>
+  sortItems(devices, SORT_VALUE[sort as SortKey], descending, (device) => device.name);
+
+/** Missing values come last in both directions. Equal values are ordered by name. */
+export function sortItems<T>(items: readonly T[], valueOf: (item: T) => string | number | null, descending: boolean, nameOf: (item: T) => string): T[] {
   const factor = descending ? -1 : 1;
-  return devices
-    .map((device) => ({ device, value: SORT_VALUE[sort](device) }))
+  return items
+    .map((item) => ({ item, value: valueOf(item) }))
     .sort((a, b) => {
       if (a.value === null || b.value === null) {
         if (a.value !== b.value) return a.value === null ? 1 : -1;
@@ -183,9 +216,9 @@ export function sortDevices(devices: readonly Device[], { sort, descending }: Pi
         const order = typeof a.value === 'number' && typeof b.value === 'number' ? a.value - b.value : collator.compare(String(a.value), String(b.value));
         if (order !== 0) return order * factor;
       }
-      return collator.compare(a.device.name, b.device.name);
+      return collator.compare(nameOf(a.item), nameOf(b.item));
     })
-    .map(({ device }) => device);
+    .map(({ item }) => item);
 }
 
 export function paginate<T>(items: readonly T[], page: number, size: number): { items: T[]; page: number; pages: number } {

@@ -149,6 +149,17 @@ describe('URL fragment', () => {
     for (const view of ['overview', 'patches', 'alerts', 'permissions']) expect(parseHash(`#/${view}`)).toMatchObject({ view, section: null });
   });
 
+  it('keeps the filters and the order of the BIOS view to that view', () => {
+    const bios = { ...defaultState('bios'), company: ['Contoso'], bios: ['outdated'], severity: ['critical'], machine: ['21ZA', 'none'], sort: 'released' as const, descending: true, page: 2 };
+    const link = formatHash('bios', bios);
+    expect(link).toBe('#/bios?company=Contoso&bios=outdated&severity=critical&machine=21ZA&machine=none&sort=released&dir=desc&page=2');
+    expect(parseHash(link)).toEqual({ view: 'bios', section: null, state: bios });
+    expect(formatHash('overview', bios)).toBe('#/overview?company=Contoso&page=2');
+    expect(parseHash('#/overview?bios=outdated&machine=21ZA').state).toEqual(defaultState());
+    expect(formatHash('bios', defaultState('bios'))).toBe('#/bios');
+    expect(parseHash('#/bios?sort=risk&bios=evil&severity=1').state).toEqual(defaultState('bios'));
+  });
+
   it('ignores invalid values', () => {
     expect(parseHash('#/nope?foo=1&sort=evil&dir=sideways&page=-4&size=7&status=evil&sync=x&risk=')).toEqual({
       view: 'overview',
