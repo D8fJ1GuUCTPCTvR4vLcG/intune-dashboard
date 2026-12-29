@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs all fast checks, then stamps the build version into the commit.
+set -e
+npm run --silent check --if-present
+node scripts/version.mjs bump
+git add VERSION
