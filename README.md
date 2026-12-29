@@ -1,6 +1,6 @@
 # Windows Dashboard (Intune)
 
-A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices and security alerts. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
+A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
 
 - **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/>
 - **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/?demo=1> (synthetic data, permanently labelled)
@@ -9,7 +9,7 @@ There is no backend. The browser talks directly to Microsoft Entra ID and Micros
 
 ## Features
 
-The page **Overview** shows everything about updates in one place. **Updates** lists derived KBs and builds, **BIOS** compares the BIOS versions of Lenovo devices with Lenovo's catalogs, **Security** shows Microsoft security alerts and the Intune threat state, and **Permissions** manages optional permissions. This document uses the English names of the user interface; the [glossary](#glossary) lists the German ones.
+The page **Overview** shows everything about updates in one place. **Updates** lists derived KBs and builds, **BIOS** compares the BIOS versions of Lenovo devices with Lenovo's catalogs, **Apps** lists the installed apps with their versions, **Security** shows Microsoft security alerts and the Intune threat state, and **Permissions** manages optional permissions. This document uses the English names of the user interface; the [glossary](#glossary) lists the German ones.
 
 - **Key figures:** share of up-to-date devices, devices one, two, and three or more months behind, devices without a sync for 14 days, Windows 10, unsupported versions, critical update risk.
 - **Charts:** patch level, update risk, trend with a 90 % target, Windows versions, patch months, companies. Every chart has a table view, except the two bars, whose legends already contain all values.
@@ -17,6 +17,7 @@ The page **Overview** shows everything about updates in one place. **Updates** l
 - **Update alerts:** rules of this app, for example active devices that are three or more months behind. They are separate from Microsoft security alerts.
 - **Device table and details:** sorting, paging, highlighted search hits; reasons for the update risk, installed and latest KB, end of support, hardware, link to the Intune admin center.
 - **BIOS overview:** status, new releases, latest version per model and a device table with its own filters, see [Lenovo BIOS](#lenovo-bios).
+- **Installed apps:** apps with all detected versions, devices of a version, apps of a device, for the entire tenant or for selected devices, see [Installed apps](#installed-apps).
 - **Build catalog:** all versions with their latest build, KB and end-of-support dates.
 - **Export** of the current view as Excel or CSV, created in the browser in the active language. CSV is available with commas and with semicolons; the format that fits the regional format comes first. Dates are always exported as ISO values.
 - **Sharing:** the link contains view, filters, search and sorting, but not the language. Recipients see the data of their own tenant with their own permissions.
@@ -37,6 +38,8 @@ Words are combined with AND, case does not matter. `/` or Ctrl+K moves the focus
 | `sn:5CG` (`serial`, `seriennummer`) | Serial number |
 | `kb:5143` | Derived KB |
 | `model:notebook` (`manufacturer`, `modell`, `hersteller`) | Manufacturer or model |
+
+The view **Apps** has its own search box for name, publisher and version. It supports words, exact phrases and `-`, but no field names.
 
 ### Languages
 
@@ -76,6 +79,17 @@ Microsoft's sign-in and consent pages use the language that Microsoft selects. T
 | Administratorzustimmung | Admin consent |
 | Veraltet, Nicht vergleichbar, Nicht bewertbar | Outdated, Not comparable, Not assessable |
 | Schweregrad: Kritisch, Empfohlen, Optional | Severity: Critical, Recommended, Optional |
+| Ermittelte Apps (Intune) | Discovered apps (Intune) |
+| Installierte Apps | Installed apps |
+| Neueste ermittelte Version | Newest detected version |
+| Herausgeber | Publisher |
+| Installationen | Installations |
+| Datenbasis | Data basis |
+| Geräteauswahl | Device selection |
+| Zwischenstand | Preliminary |
+| Nicht angegeben, Nicht ermittelbar | Not specified, Cannot be determined |
+| Privates Gerät | Personal device |
+| Gemeinsam verwaltetes Gerät | Co-managed device |
 
 ## Setup
 
@@ -130,7 +144,7 @@ All permissions are delegated Microsoft Graph permissions and allow reading only
 | Permission | Reason | Admin consent | Required role of the user |
 |---|---|---|---|
 | `User.Read` | Sign-in and tenant name | no | none |
-| `DeviceManagementManagedDevices.Read.All` | Windows devices, build, compliance, serial number, ownership, Intune threat state, BIOS version | yes | Intune role that can read managed devices, e.g. *Read Only Operator* |
+| `DeviceManagementManagedDevices.Read.All` | Windows devices, build, compliance, serial number, ownership, Intune threat state, BIOS version, installed apps | yes | Intune role that can read managed devices, e.g. *Read Only Operator* |
 | `User.Read.All` (optional) | `companyName` of the primary users | yes | Permission to read user profiles |
 | `SecurityAlert.Read.All` (optional) | Security alerts | yes | *Security Reader*, *Global Reader*, *Security Operator* or *Security Administrator* |
 
@@ -151,6 +165,9 @@ Sign-in requests the core permissions only. The optional ones are requested from
 | Threat state | `partnerReportedThreatState` of the managed device | Defender for Endpoint or another Mobile Threat Defense partner connected to Intune | "Nicht gemeldet" |
 | Installed BIOS version | Graph **beta** `GET /deviceManagement/managedDevices/{id}?$select=hardwareInformation`, one request per Lenovo device | Intune | Status "Abruf fehlgeschlagen" or "Keine BIOS-Daten in Intune" |
 | Latest BIOS versions | Public Lenovo catalogs, see [Lenovo BIOS](#lenovo-bios) | – | Last valid file, with its date |
+| Apps of the tenant | Graph v1.0 `GET /deviceManagement/detectedApps` | Intune | Error state in the view |
+| Devices of an app version | Graph v1.0 `GET /deviceManagement/detectedApps/{id}/managedDevices` | Intune | Error state in the dialog |
+| Apps of a device | Graph **beta** `GET /deviceManagement/managedDevices/{id}/detectedApps` | Intune | Error state for the device |
 | Windows releases | [Windows 11](https://learn.microsoft.com/windows/release-health/windows11-release-information) and [Windows 10](https://learn.microsoft.com/windows/release-health/release-information) release information | – | Last generated file, with its date |
 | Trend | Aggregated daily snapshots in IndexedDB | – | Empty state |
 
@@ -209,6 +226,49 @@ The percentages refer to assessable devices ("Up to date" and "Outdated") only.
 
 **Limits.** Intune refreshes hardware data only [every seven days](https://learn.microsoft.com/intune/device-management/inventory-and-status/device-details), so a recent update can appear late. Lenovo's support page can list a version some days before the catalogs do, and its dates can differ by a few days from those of the catalogs. In a comparison on 2026-12-29, the versions of 21CB, 11JN, 20N3, 21NS and 11JA matched the support page; for 21K5 the page already listed 1.53 while the catalogs still contained 1.52.
 
+### Installed apps
+
+The view shows the current state only, without history. It is not part of the update risk, the key figures, the alerts or the trend. The source is what Intune calls [Discovered apps](https://learn.microsoft.com/intune/app-management/discovered-apps).
+
+**Two data bases.** The view always states which one is active, and so does every row of an export.
+
+| | Entire tenant (default) | Selected devices only |
+|---|---|---|
+| Source | One list with an entry per app version, counted by Intune | The apps of each selected device, counted by this app |
+| Device filters such as the company | Have no effect | Choose the devices |
+| Requests | One per page of the list | At least one per device |
+| Unique devices per app | Not known | Known |
+
+The evaluation of selected devices starts only with a click on a button that names the number of devices. Until all of them have been read, the figures are marked as preliminary. Devices whose request failed and devices that reported no apps are listed separately. If the selection changes, known devices are reused, and further devices are read only after another click. The data basis is not part of a shared link, so opening a link never starts an evaluation.
+
+**Loading.** The list is read when the view is opened, the devices of a version when it is selected, and the apps of a device when the section in its details is opened. Ten requests at most run at the same time, throttling pauses all of them, and leaving the view cancels them. All results stay in memory until **Refresh** or the end of the session. They are never written to IndexedDB, `localStorage` or logs. The URL only contains the filters and the search text of the user.
+
+**Calculation** ([`src/domain/apps.ts`](src/domain/apps.ts)):
+
+1. Entries belong to the same app if name and publisher are equal. Only case and surrounding spaces are ignored. Similar names, architectures and versions in names are never merged.
+2. Versions are compared numerically part by part, so `1.10` is newer than `1.9`, and `1.0` equals `1.0.0`. If an app has several versions and one of them consists of more than numbers and dots, the newest one "cannot be determined".
+3. **Newest detected version** is the highest version found in the current data basis, not the vendor's latest version. The app does not call any version outdated or insecure.
+4. **Installations** is the sum over all versions. A device with two versions counts twice. "Devices" always means unique devices.
+5. A missing version or publisher is "Not specified". It does not count as a version or publisher and is ignored when the newest version is determined, but its installations are part of the total.
+6. Only entries with the platform `windows` are included. The view shows the number of entries without a known platform. The apps of a single device need no such check, because all devices of the dashboard run Windows.
+
+**Limits.**
+
+- According to [Microsoft](https://learn.microsoft.com/intune/app-management/discovered-apps), Intune never collects unmanaged apps on personal devices. Win32 apps are collected about every 24 hours and require the Intune Management Extension, Store apps about every seven days. New and co-managed devices can have incomplete data. A missing app therefore does not prove that it is not installed.
+- The number of devices that Intune counts for a version can differ from the devices it lists, and from the device list of the dashboard. The dialog shows all three numbers.
+- The relationship between a device and its apps exists only in the beta version of Graph. If it changes, the device details and the evaluation of selected devices are affected, but not the tenant-wide figures.
+- Excel can read a version such as `1.10` in a CSV file as a number or a date. The Excel export keeps it as text.
+- Microsoft plans to replace Discovered apps with the [enhanced app inventory](https://learn.microsoft.com/intune/app-management/deployment/enhanced-app-inventory), which is collected several times a day. On 2026-12-29, Graph had no documented way to read it, so it is only a possible later source.
+
+**Measured** on 2026-12-29 in Chrome with synthetic answers after 40 ms and 50 entries per page:
+
+| Case | Requests | Time | JavaScript memory | Longest block |
+|---|---|---|---|---|
+| Tenant with 10,000 app versions | 200 | 9 s | 12 MB (7 MB before) | below 50 ms |
+| Evaluation of 2,000 devices with 150 apps each | 6,000 | 31 s | 19 MB | 55 ms |
+
+Searching, sorting and filtering take less than 60 ms in both cases. The real time depends on the response time and the page size of Graph.
+
 ### Update risk
 
 The score from 0 to 100 is **calculated by this app** ([`src/domain/risk.ts`](src/domain/risk.ts)) and is not a Microsoft Defender score. The device details list every reason with its points.
@@ -258,7 +318,7 @@ Not adopted because they need a server, more permissions or several tenants: bac
 scripts/      build version, generators for release and BIOS data, CSP
 src/auth/     MSAL redirect flow, admin consent, scopes, error classification
 src/graph/    GET-only client (paging, 429, retries, cancellation), endpoints, beta calls
-src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, key figures, alerts, view state, search, export
+src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, app versions, key figures, alerts, view state, search, export
 src/i18n/     language detection, dictionaries, number and date formats
 src/data/     data source interface, dashboard state, IndexedDB history
 src/demo/     synthetic data source
@@ -271,7 +331,7 @@ tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 - **fflate** (MIT, no dependencies) compresses the Excel file. It is loaded with the first Excel export.
 - **MSAL** (`@azure/msal-browser`) is loaded only when a sign-in is possible, not in demo mode.
 - **No translation library:** a small typed module covers texts with parameters, plural forms (`Intl.PluralRules`) and formats. `src/domain` returns codes and message keys, never sentences, so links, filters and the stored trend do not depend on the language.
-- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data.
+- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data. The same applies to the search and the filters for apps.
 - Every source loads and fails independently. Older data stays visible while a refresh runs or after it failed.
 
 ### Security
@@ -290,6 +350,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
 - **Languages:** the end-to-end tests open every view, dialog and error state with a German, an English and an unsupported browser language and search all visible texts and labels for the other language. Unit tests compare the dictionaries and find texts that are written directly in the code.
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45). The administrator also confirmed that the live site works in English with a real account (version 2026.12.29.60).
+- **Installed apps:** tested with synthetic data only. A comparison with Discovered apps in the Intune admin center is still open.
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations
