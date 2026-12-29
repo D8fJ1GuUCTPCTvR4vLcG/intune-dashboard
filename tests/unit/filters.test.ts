@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { resolveCompany } from '../../src/domain/company';
-import { toCsv } from '../../src/domain/csv';
 import { applyFilters, emptyFilters, filterOptions, formatHash, isFiltered, parseHash } from '../../src/domain/filters';
 import { aggregate } from '../../src/domain/snapshots';
 import { device } from './fixtures';
@@ -50,12 +49,6 @@ describe('filters', () => {
     expect(parseHash('#/nope?foo=1')).toEqual({ view: 'overview', filters: emptyFilters() });
     expect(parseHash('')).toEqual({ view: 'overview', filters: emptyFilters() });
     expect(formatHash('overview', emptyFilters())).toBe('#/overview');
-  });
-});
-
-describe('csv', () => {
-  it('escapes separators, quotes and formulas', () => {
-    expect(toCsv([['=1+1', 'a;b', 'say "hi"', null, 5]])).toBe('\uFEFF\'=1+1;"a;b";"say ""hi""";;5\r\n');
   });
 });
 

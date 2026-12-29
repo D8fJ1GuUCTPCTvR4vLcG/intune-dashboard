@@ -1,10 +1,9 @@
-/** Quotes a cell and neutralizes spreadsheet formulas in untrusted values. */
-export function csvCell(value: string | number | null): string {
-  const text = value === null ? '' : String(value);
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[";\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-}
+/** Prevents spreadsheet programs from running untrusted text as a formula. */
+export const neutralize = (text: string): string => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
 
-/** Semicolons and a byte order mark let a German Excel open the file directly. */
-export const toCsv = (rows: (string | number | null)[][]): string =>
-  `\uFEFF${rows.map((row) => row.map(csvCell).join(';')).join('\r\n')}\r\n`;
+export function csvCell(value: string | number | null, separator: string): string {
+  if (value === null) return '';
+  if (typeof value === 'number') return String(value);
+  const text = neutralize(value);
+  return /["\r\n]/.test(text) || text.includes(separator) ? `"${text.replaceAll('"', '""')}"` : text;
+}

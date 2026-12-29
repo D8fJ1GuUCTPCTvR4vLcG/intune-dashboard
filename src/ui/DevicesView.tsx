@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { toCsv } from '../domain/csv';
+import { toCsv } from '../domain/export';
 import { localDay } from '../domain/snapshots';
 import { PATCH_LEVELS, THREAT_LEVELS, type Device, type SecurityAlert } from '../domain/types';
 import { Card, Empty, StatusBadge } from './components';
@@ -47,7 +47,7 @@ const BADGES: Record<string, (device: Device) => (typeof PATCH_LABELS)['current'
 };
 
 function download(devices: Device[]) {
-  const csv = toCsv([COLUMNS.map((column) => column.label), ...devices.map((device) => COLUMNS.map((column) => column.text(device)))]);
+  const csv = toCsv([COLUMNS.map((column) => column.label), ...devices.map((device) => COLUMNS.map((column) => column.text(device)))], ';');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
