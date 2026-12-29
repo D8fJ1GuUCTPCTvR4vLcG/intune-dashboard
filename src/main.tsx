@@ -1,4 +1,9 @@
 import { render } from 'preact';
+import './styles/main.css';
+import { App } from './ui/App';
+import { applyTheme } from './ui/Shell';
+
+applyTheme();
 
 const root = document.getElementById('app');
-if (root) render(<footer>Version {__APP_VERSION__}</footer>, root);
+if (root) render(<App />, root);
