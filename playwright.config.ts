@@ -1,13 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
 
-/** Builds the production bundle and serves it with the GitHub Pages base path. */
-const server = (outDir: string, port: number, clientId: string) => ({
-  command: `npx vite build --outDir ${outDir} && npx vite preview --outDir ${outDir} --port ${port}`,
-  url: `http://localhost:${port}/windows-dashboard/`,
-  env: { VITE_ENTRA_CLIENT_ID: clientId },
-  reuseExistingServer: false,
-});
-
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 30_000,
@@ -21,5 +13,9 @@ export default defineConfig({
     { name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
   ],
-  webServer: [server('dist-e2e', 4173, '11111111-1111-4111-8111-111111111111'), server('dist-e2e-noid', 4174, '')],
+  webServer: {
+    command: 'node tests/e2e/server.mjs',
+    url: 'http://localhost:4174/windows-dashboard/',
+    reuseExistingServer: false,
+  },
 });
