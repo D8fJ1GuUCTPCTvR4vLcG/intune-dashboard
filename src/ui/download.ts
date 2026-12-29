@@ -15,13 +15,19 @@ import {
   filterValueLabel,
   formatDateTime,
   formatNumber,
+  orUnknown,
+  osLabel,
   OWNERSHIP_LABELS,
   PATCH_LABELS,
   THREAT_LEVEL_LABELS,
   UPDATE_RISK_LABELS,
+  versionLabelOf,
 } from './labels';
 
 const LABELS: ExportLabels = {
+  known: orUnknown,
+  os: (device) => osLabel(device.osFamily),
+  version: versionLabelOf,
   level: (device) => PATCH_LABELS[device.patchLevel].label,
   risk: (device) => (device.updateRisk ? UPDATE_RISK_LABELS[device.updateRisk.level].label : ''),
   compliance: (device) => complianceStatus(device.compliance).label,
@@ -67,6 +73,7 @@ export function exportDevices(format: ExportFormat, devices: readonly Device[], 
 
 export function exportBios(format: ExportFormat, items: readonly DeviceBios[], catalog: BiosCatalog | null, context: ExportContext): Promise<void> {
   const labels = {
+    known: orUnknown,
     status: ({ status, pending }: DeviceBios) => (status ? BIOS_LABELS[status].label : pending ? 'Noch nicht geprüft' : 'Lenovo-Katalog nicht verfügbar'),
     severity: (item: DeviceBios) => {
       const severity = severityOf(item);

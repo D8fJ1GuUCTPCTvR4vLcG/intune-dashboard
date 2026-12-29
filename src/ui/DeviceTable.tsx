@@ -1,13 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { versionName } from '../domain/patch';
 import { parseSearch } from '../domain/search';
 import type { Device } from '../domain/types';
 import { paginate, sortDevices, type SortKey, type ViewState } from '../domain/view';
 import { Card, Empty, Highlight, StatusPill } from './components';
 import type { Update } from './FilterBar';
 import { Pager, SortHeader, type SortColumn } from './table';
-import { complianceStatus, formatDateTime, formatMonth, formatNumber, PATCH_LABELS, relativeTime, UPDATE_RISK_LABELS } from './labels';
+import { complianceStatus, formatDateTime, formatMonth, formatNumber, fullBuild, hardwareLabel, orUnknown, PATCH_LABELS, relativeTime, UPDATE_RISK_LABELS, versionLabelOf } from './labels';
 
 const COLUMNS: SortColumn<SortKey>[] = [
   { key: 'name', label: 'Gerät' },
@@ -77,26 +76,26 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
                           onSelect(device);
                         }}
                       >
-                        <Highlight text={device.name} terms={terms} field="name" />
+                        <Highlight text={orUnknown(device.name)} terms={terms} field="name" />
                       </button>
-                      {sub(<Highlight text={`${device.manufacturer} ${device.model}`} terms={terms} field="model" />)}
+                      {sub(<Highlight text={hardwareLabel(device)} terms={terms} field="model" />)}
                       {device.serialNumber && sub(<>SN <Highlight text={device.serialNumber} terms={terms} field="serial" /></>)}
                     </th>
                     <td>
-                      <Highlight text={device.company} terms={terms} field="company" />
+                      <Highlight text={orUnknown(device.company)} terms={terms} field="company" />
                     </td>
                     <td>
                       {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">Kein Hauptbenutzer</span>}
                       {device.user && device.upn && sub(<Highlight text={device.upn} terms={terms} field="user" />)}
                     </td>
                     <td>
-                      <Highlight text={versionName(device)} terms={terms} field="build" />{' '}
+                      <Highlight text={versionLabelOf(device)} terms={terms} field="build" />{' '}
                       {device.supported === false && (
                         <span class="alarm small" title="Der Support für diese Version und Edition ist beendet">
                           Supportende
                         </span>
                       )}
-                      {sub(<Highlight text={`10.0.${device.build}`} terms={terms} field="build" />)}
+                      {sub(<Highlight text={fullBuild(device.build)} terms={terms} field="build" />)}
                     </td>
                     <td>
                       <StatusPill status={PATCH_LABELS[device.patchLevel]} label={patchPillLabel(device)} />

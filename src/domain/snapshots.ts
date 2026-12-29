@@ -1,5 +1,5 @@
 import type { Device, PatchLevel } from './types';
-import type { Filterable } from './view';
+import { fromLegacy, type Filterable } from './view';
 
 /** Number of devices that share all filterable values. No device or user is identifiable. */
 export interface SnapshotRow extends Filterable {
@@ -16,8 +16,25 @@ export interface Snapshot {
   tenantId: string;
   /** Local calendar day, YYYY-MM-DD. */
   date: string;
+  /** Missing in snapshots whose unknown values are German texts. */
+  format?: 2;
   rows: SnapshotRow[];
 }
+
+/** Reads snapshots of older versions. Counts never change, and the stored entry stays as it is. */
+export const readSnapshot = (stored: Snapshot): Snapshot =>
+  stored.format
+    ? stored
+    : {
+        ...stored,
+        rows: stored.rows.map((row) => ({
+          ...row,
+          company: fromLegacy('company', row.company),
+          featureVersion: fromLegacy('version', row.featureVersion),
+          build: fromLegacy('build', row.build),
+          manufacturer: fromLegacy('manufacturer', row.manufacturer),
+        })),
+      };
 
 export const localDay = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

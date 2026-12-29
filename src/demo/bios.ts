@@ -35,7 +35,7 @@ const caseOf = (index: number) => (Math.floor(index / 5) * 2 + (index % 5)) % 25
 export function demoLenovo(index: number): { manufacturer: string; model: string } {
   // One machine type is not part of the demo catalog, and one model names no machine type.
   const machineType = caseOf(index) === 7 ? '20ZX' : modelOf(index).machineType;
-  return { manufacturer: 'LENOVO', model: caseOf(index) === 16 ? 'Demo-Modell ohne Maschinentyp' : `${machineType}000DEM` };
+  return { manufacturer: 'LENOVO', model: caseOf(index) === 16 ? 'ThinkPad Demo' : `${machineType}000DEM` };
 }
 
 export function demoBiosCatalog(now: number): BiosCatalog {

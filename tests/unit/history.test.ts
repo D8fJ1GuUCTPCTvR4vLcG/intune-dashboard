@@ -20,6 +20,28 @@ it('keeps one snapshot per day and tenant, applies retention and deletes per ten
   expect(await loadSnapshots('t2')).toHaveLength(1);
 });
 
+it('counts unknown values of older snapshots in the same group as new ones, and changes nothing in the database', async () => {
+  const german = { company: 'Unbekannt', manufacturer: 'Unbekannt', featureVersion: 'Unbekannt', build: 'Unbekannt' };
+  const row = { level: 'unknown' as const, unsupported: 0, stale: 0 };
+  const old: Snapshot = { tenantId: 'legacy', date: '2026-06-01', rows: [{ ...german, ...row, count: 4 }, { ...base, ...row, count: 1 }] };
+  await saveSnapshot(old);
+  const missing = device({ id: '1', company: '', manufacturer: '', featureVersion: '', build: '' });
+  const real = device({ id: '2', company: 'Unbekannt' });
+  await saveSnapshot({ tenantId: 'legacy', date: '2026-06-02', format: 2, rows: aggregate([missing, real]) });
+
+  const stored = await loadSnapshots('legacy');
+  const totals = (filter: object) => trendPoints(stored, { ...defaultState(), ...filter }).map(({ date, total }) => [date, total]);
+  expect(totals({})).toEqual([['2026-06-01', 5], ['2026-06-02', 2]]);
+  for (const key of ['company', 'manufacturer', 'version', 'build']) expect(totals({ [key]: [''] })).toEqual([['2026-06-01', 4], ['2026-06-02', 1]]);
+  expect(totals({ company: ['Unbekannt'] })).toEqual([['2026-06-02', 1]]);
+
+  const request = indexedDB.open('windows-dashboard', 1);
+  const database = await new Promise<IDBDatabase>((resolve) => (request.onsuccess = () => resolve(request.result)));
+  const read = database.transaction('snapshots').objectStore('snapshots').get(['legacy', '2026-06-01']);
+  expect(await new Promise((resolve) => (read.onsuccess = () => resolve(read.result)))).toEqual(old);
+  database.close();
+});
+
 it('reads history of the previous format without loss and shows missing metrics as missing', async () => {
   // Written with the database layout and the fields of the first release.
   const old: Snapshot = {

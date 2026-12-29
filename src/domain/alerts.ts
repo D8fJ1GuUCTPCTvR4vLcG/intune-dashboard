@@ -34,10 +34,10 @@ export function toAlert(raw: RawAlert): SecurityAlert & { entraDeviceIds: string
   const unique = (values: (string | null | undefined)[]) => [...new Set(values.filter((item): item is string => !!item))];
   return {
     id: raw.id,
-    title: raw.title ?? 'Ohne Titel',
+    title: raw.title ?? '',
     severity: (SEVERITIES.includes(raw.severity ?? '') ? raw.severity : 'unknown') as AlertSeverity,
     status: (STATUSES.includes(raw.status ?? '') ? raw.status : 'unknown') as AlertStatus,
-    product: raw.productName ?? raw.serviceSource ?? 'Unbekannt',
+    product: raw.productName ?? raw.serviceSource ?? '',
     created: raw.createdDateTime ?? null,
     url: safePortalUrl(raw.alertWebUrl),
     hosts: unique(devices.map((item) => item.hostName ?? item.deviceDnsName?.split('.')[0])),

@@ -37,10 +37,10 @@ const PENDING_RANK = 50;
 const rank = ({ status, latest }: DeviceBios) => (status === null ? PENDING_RANK : STATUS_RANK[status] + (status === 'outdated' ? (latest?.severity ?? 4) : 0));
 
 const SORT_VALUE: Record<BiosSortKey, (item: DeviceBios) => string | number | null> = {
-  name: ({ device }) => device.name,
-  company: ({ device }) => device.company,
+  name: ({ device }) => device.name || null,
+  company: ({ device }) => device.company || null,
   user: ({ device }) => device.user || device.upn || null,
-  model: (item) => item.modelName ?? item.device.model,
+  model: (item) => (item.modelName ?? item.device.model) || null,
   machine: (item) => item.machineType,
   serial: ({ device }) => device.serialNumber || null,
   installed: (item) => item.installed,

@@ -6,7 +6,7 @@ import { toXlsx } from '../../src/domain/xlsx';
 import { device } from './fixtures';
 
 const text = () => 'x';
-const labels: ExportLabels = { level: text, risk: text, compliance: text, threat: text, edition: text, companySource: text, ownership: text };
+const labels: ExportLabels = { known: (value) => value || 'Unbekannt', os: text, version: text, level: text, risk: text, compliance: text, threat: text, edition: text, companySource: text, ownership: text };
 const columns = exportColumns(labels, 'Testmandant');
 const rows = exportRows([device({ name: '=HYPERLINK("http://test.example")', user: 'Müller; "Anna"', company: '+1', model: 'A & <B>\u0001' }), device({ latestKb: null })], columns);
 
@@ -31,7 +31,7 @@ describe('BIOS export', () => {
     const item: DeviceBios = {
       device: device({ name: '=1+1' }), machineType: '21ZA', modelName: 'ThinkPad Test', installed: '@N9AET50W', latest, status: 'outdated', pending: false, note: '',
     };
-    const biosColumns = biosExportColumns({ status: () => 'Veraltet', severity: () => 'Kritisch', supportUrl: () => 'https://support.example' }, null, '2026-06-30');
+    const biosColumns = biosExportColumns({ known: (value) => value, status: () => 'Veraltet', severity: () => 'Kritisch', supportUrl: () => 'https://support.example' }, null, '2026-06-30');
     const [header = [], line = []] = exportRows([item], biosColumns);
     const value = (name: string) => line[header.indexOf(name)];
     expect(value('Neuestes BIOS')).toBe('1.58 (N9AET58)');

@@ -10,7 +10,7 @@ import { noDrillDown, paginate, toggle, type BiosSortKey, type ViewState } from 
 import { Card, DataTable, Empty, Highlight, ProblemMessage, StatusPill, type ProblemHandlers } from './components';
 import type { Update } from './FilterBar';
 import { SegmentedBar, Tile } from './Kpis';
-import { BIOS_LABELS, BIOS_SEVERITY_LABELS, formatAge, formatDate, formatDateTime, formatNumber, formatPercent, relativeTime } from './labels';
+import { BIOS_LABELS, BIOS_SEVERITY_LABELS, formatAge, formatDate, formatDateTime, formatNumber, formatPercent, orUnknown, relativeTime } from './labels';
 import { Pager, SortHeader, type SortColumn } from './table';
 
 export const INVENTORY_NOTE =
@@ -202,11 +202,11 @@ function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBio
                             onSelect(device);
                           }}
                         >
-                          <Highlight text={device.name} terms={terms} field="name" />
+                          <Highlight text={orUnknown(device.name)} terms={terms} field="name" />
                         </button>
                       </th>
                       <td>
-                        <Highlight text={device.company} terms={terms} field="company" />
+                        <Highlight text={orUnknown(device.company)} terms={terms} field="company" />
                       </td>
                       <td>
                         {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">Kein Hauptbenutzer</span>}
@@ -219,7 +219,7 @@ function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBio
                       <td>
                         {item.modelName}
                         <div class={item.modelName ? 'sub' : ''}>
-                          <Highlight text={device.model} terms={terms} field="model" />
+                          <Highlight text={orUnknown(device.model)} terms={terms} field="model" />
                         </div>
                       </td>
                       <td>{item.machineType ?? '–'}</td>

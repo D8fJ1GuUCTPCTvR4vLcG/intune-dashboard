@@ -1,8 +1,6 @@
-import type { CompanySource } from './types';
+import { UNKNOWN, type CompanySource } from './types';
 
-export const UNKNOWN_COMPANY = 'Unbekannt';
-
-/** Order: companyName of the primary user, Intune device category, "Unbekannt". */
+/** Order: companyName of the primary user, Intune device category, unknown. */
 export function resolveCompany(
   userCompany: string | null | undefined,
   deviceCategory: string | null | undefined,
@@ -12,5 +10,5 @@ export function resolveCompany(
   const category = deviceCategory?.trim();
   // Intune returns "Unknown" for devices without an assigned category.
   if (category && category.toLowerCase() !== 'unknown') return { company: category, companySource: 'category' };
-  return { company: UNKNOWN_COMPANY, companySource: 'none' };
+  return { company: UNKNOWN, companySource: 'none' };
 }

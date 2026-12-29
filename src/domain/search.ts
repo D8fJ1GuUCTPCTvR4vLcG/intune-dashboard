@@ -1,16 +1,20 @@
 // Search syntax: words are combined with AND, "exact phrase", field:value and -exclude.
 import { versionName } from './patch';
-import type { Device } from './types';
+import { UNKNOWN, type Device } from './types';
+
+/** Finds devices with a missing value. Both languages work in both languages, so a shared search keeps its result. */
+const UNKNOWN_WORDS = 'unbekannt unknown';
+const known = (value: string) => value || UNKNOWN_WORDS;
 
 const FIELDS = {
-  name: (d: Device) => d.name,
+  name: (d: Device) => known(d.name),
   user: (d: Device) => `${d.user} ${d.upn}`,
-  company: (d: Device) => d.company,
+  company: (d: Device) => known(d.company),
   // The short form makes searches such as "-win10" work.
-  build: (d: Device) => `10.0.${d.build} ${versionName(d)} ${d.osFamily.replace('Windows ', 'win')}`,
+  build: (d: Device) => `${d.build === UNKNOWN ? '' : `10.0.${d.build}`} ${versionName(d.featureVersion) ?? `${d.osFamily} ${UNKNOWN_WORDS}`} ${d.osFamily.replace('Windows ', 'win')}`,
   serial: (d: Device) => d.serialNumber,
   kb: (d: Device) => d.kb ?? '',
-  model: (d: Device) => `${d.manufacturer} ${d.model}`,
+  model: (d: Device) => `${known(d.manufacturer)} ${known(d.model)}`,
 } as const;
 
 export type SearchField = keyof typeof FIELDS;

@@ -1,12 +1,15 @@
 // CSV and Excel export of the current view. Both formats share one column definition.
 import { ageInDays, biosName, type DeviceBios } from './bios';
 import { csvCell } from './csv';
-import { versionName } from './patch';
 import type { Device } from './types';
 
 export type Cell = string | number | null;
 
 export interface ExportLabels {
+  /** Name or value, or the text for a missing one. */
+  known: (value: string) => string;
+  os: (device: Device) => string;
+  version: (device: Device) => string;
   level: (device: Device) => string;
   risk: (device: Device) => string;
   compliance: (device: Device) => string;
@@ -27,16 +30,16 @@ export interface Column<T> {
 export const kbUrl = (kb: string): string => `https://support.microsoft.com/help/${kb.replace(/\D/g, '')}`;
 
 export const exportColumns = (labels: ExportLabels, tenant: string | null): Column<Device>[] => [
-  { header: 'Gerät', width: 22, value: (d) => d.name },
-  { header: 'Firma', width: 22, value: (d) => d.company },
+  { header: 'Gerät', width: 22, value: (d) => labels.known(d.name) },
+  { header: 'Firma', width: 22, value: (d) => labels.known(d.company) },
   { header: 'Quelle der Firma', width: 24, value: labels.companySource },
   { header: 'Mandant', width: 20, value: () => tenant },
   { header: 'Benutzer (UPN)', width: 30, value: (d) => d.upn },
   { header: 'Benutzername', width: 20, value: (d) => d.user },
-  { header: 'Betriebssystem', width: 14, value: (d) => d.osFamily },
-  { header: 'Windows-Version', width: 20, value: versionName },
+  { header: 'Betriebssystem', width: 14, value: labels.os },
+  { header: 'Windows-Version', width: 20, value: labels.version },
   { header: 'Edition', width: 20, value: labels.edition },
-  { header: 'Build', width: 14, value: (d) => d.build },
+  { header: 'Build', width: 14, value: (d) => labels.known(d.build) },
   { header: 'Patchmonat', width: 11, value: (d) => d.patchMonth },
   { header: 'Monate zurück', width: 10, value: (d) => d.monthsBehind },
   { header: 'Patchstand', width: 17, value: labels.level },
@@ -54,25 +57,26 @@ export const exportColumns = (labels: ExportLabels, tenant: string | null): Colu
   { header: 'Gründe', width: 60, value: (d) => d.updateRisk?.reasons.map((reason) => reason.text).join('; ') ?? null },
   { header: 'Bedrohungsstatus (Intune)', width: 24, value: labels.threat },
   { header: 'Seriennummer', width: 18, value: (d) => d.serialNumber },
-  { header: 'Hersteller', width: 16, value: (d) => d.manufacturer },
-  { header: 'Modell', width: 22, value: (d) => d.model },
+  { header: 'Hersteller', width: 16, value: (d) => labels.known(d.manufacturer) },
+  { header: 'Modell', width: 22, value: (d) => labels.known(d.model) },
   { header: 'Besitz', width: 13, value: labels.ownership },
   { header: 'Intune-Geräte-ID', width: 38, value: (d) => d.id },
 ];
 
 export interface BiosExportLabels {
+  known: (value: string) => string;
   status: (item: DeviceBios) => string;
   severity: (item: DeviceBios) => string;
   supportUrl: (item: DeviceBios) => string | null;
 }
 
 export const biosExportColumns = (labels: BiosExportLabels, tenant: string | null, today: string): Column<DeviceBios>[] => [
-  { header: 'Gerät', width: 22, value: ({ device }) => device.name },
-  { header: 'Firma', width: 22, value: ({ device }) => device.company },
+  { header: 'Gerät', width: 22, value: ({ device }) => labels.known(device.name) },
+  { header: 'Firma', width: 22, value: ({ device }) => labels.known(device.company) },
   { header: 'Mandant', width: 20, value: () => tenant },
   { header: 'Benutzer (UPN)', width: 30, value: ({ device }) => device.upn },
   { header: 'Benutzername', width: 20, value: ({ device }) => device.user },
-  { header: 'Modell (Intune)', width: 18, value: ({ device }) => device.model },
+  { header: 'Modell (Intune)', width: 18, value: ({ device }) => labels.known(device.model) },
   { header: 'Modellname (Lenovo)', width: 30, value: (item) => item.modelName },
   { header: 'Maschinentyp', width: 13, value: (item) => item.machineType },
   { header: 'Seriennummer', width: 18, value: ({ device }) => device.serialNumber },

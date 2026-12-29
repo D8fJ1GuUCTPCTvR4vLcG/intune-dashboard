@@ -57,7 +57,7 @@ describe('patch level', () => {
   it('maps the build to its feature version', () => {
     expect(evaluate('10.0.26100.600', 'enterprise').featureVersion).toBe('24H2 (Windows 11)');
     expect(evaluate('10.0.19045.900', 'enterprise').featureVersion).toBe('22H2 (Windows 10)');
-    expect(evaluate('10.0.99999.1', 'enterprise').featureVersion).toBe('Unbekannt');
+    expect(evaluate('10.0.99999.1', 'enterprise').featureVersion).toBe('');
   });
 
   it('does not derive a KB for revisions newer than the catalog', () => {
@@ -111,8 +111,8 @@ describe('patch level', () => {
   });
 
   it('derives the Windows family from the build', () => {
-    expect([22000, 26100, 19045, 9600, undefined].map(osFamilyOf)).toEqual(['Windows 11', 'Windows 11', 'Windows 10', 'Andere', 'Andere']);
-    expect(evaluate('10.0.26120.5000', 'enterprise')).toMatchObject({ osFamily: 'Windows 11', level: 'unknown', featureVersion: 'Unbekannt' });
+    expect([22000, 26100, 19045, 9600, undefined].map(osFamilyOf)).toEqual(['Windows 11', 'Windows 11', 'Windows 10', 'other', 'other']);
+    expect(evaluate('10.0.26120.5000', 'enterprise')).toMatchObject({ osFamily: 'Windows 11', level: 'unknown', featureVersion: '' });
   });
 
   it('reports unknown without release data', () => {

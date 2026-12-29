@@ -6,7 +6,7 @@ import { ALERT_DAYS, ALERT_LIMIT } from '../graph/endpoints';
 import { Card, DataTable, Empty, ProblemMessage, StatusPill, type HandlersFor } from './components';
 import type { Update } from './FilterBar';
 import { SegmentedBar } from './Kpis';
-import { ALERT_STATUS_LABELS, formatDateTime, formatNumber, formatPercent, SEVERITY_LABELS, THREAT_LEVEL_LABELS } from './labels';
+import { ALERT_STATUS_LABELS, alertTitle, formatDateTime, formatNumber, formatPercent, orUnknown, SEVERITY_LABELS, THREAT_LEVEL_LABELS } from './labels';
 
 const SEVERITIES: AlertSeverity[] = ['high', 'medium', 'low', 'informational', 'unknown'];
 const STATUSES: AlertStatus[] = ['new', 'inProgress', 'resolved', 'unknown'];
@@ -94,23 +94,23 @@ function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps)
                 cells: [
                   alert.url ? (
                     <a href={alert.url} target="_blank" rel="noopener noreferrer">
-                      {alert.title}
+                      {alertTitle(alert)}
                     </a>
                   ) : (
-                    alert.title
+                    alertTitle(alert)
                   ),
                   <StatusPill key="severity" status={SEVERITY_LABELS[alert.severity]} />,
                   ALERT_STATUS_LABELS[alert.status],
                   linked.length > 0
                     ? linked.map((device) => (
                         <button key={device.id} type="button" class="linkbtn" onClick={() => onSelect(device)}>
-                          {device.name}
+                          {orUnknown(device.name)}
                         </button>
                       ))
                     : alert.hosts.length > 0
                       ? `${alert.hosts.join(', ')} (nicht in Intune)`
                       : '–',
-                  alert.product,
+                  orUnknown(alert.product),
                   formatDateTime(alert.created),
                 ],
               };
@@ -155,9 +155,9 @@ function Threats({ devices, threatDevices, state, update, onSelect }: SecurityVi
                 key: device.id,
                 cells: [
                   <button key="name" type="button" class="linkbtn" onClick={() => onSelect(device)}>
-                    {device.name}
+                    {orUnknown(device.name)}
                   </button>,
-                  device.company,
+                  orUnknown(device.company),
                   <StatusPill key="threat" status={THREAT_LEVEL_LABELS[device.threat]} />,
                 ],
               }))}

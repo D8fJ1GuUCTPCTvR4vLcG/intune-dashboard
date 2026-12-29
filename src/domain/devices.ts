@@ -3,9 +3,8 @@ import { resolveEdition } from './edition';
 import type { PatchEvaluator } from './patch';
 import { computeUpdateRisk, STALE_DAYS } from './risk';
 import { threatLevel } from './threat';
-import type { Device, RawDevice } from './types';
+import { UNKNOWN, type Device, type RawDevice } from './types';
 
-const MISSING = 'Unbekannt';
 /** Intune reports year 1 for devices that never synced. */
 const validDate = (value: string | null | undefined) => (value && !value.startsWith('0001') ? value : null);
 
@@ -33,12 +32,12 @@ export function toDevice(raw: RawDevice, { evaluate, releasesKnown, companies, s
   const device = {
     id: raw.id,
     entraDeviceId: raw.azureADDeviceId ?? '',
-    name: raw.deviceName?.trim() || MISSING,
+    name: raw.deviceName?.trim() || UNKNOWN,
     user: raw.userDisplayName?.trim() ?? '',
     upn: raw.userPrincipalName?.trim() ?? '',
     ...resolveCompany(raw.userId ? companies.get(raw.userId) : null, raw.deviceCategoryDisplayName),
-    manufacturer: raw.manufacturer?.trim() || MISSING,
-    model: raw.model?.trim() || MISSING,
+    manufacturer: raw.manufacturer?.trim() || UNKNOWN,
+    model: raw.model?.trim() || UNKNOWN,
     serialNumber: raw.serialNumber?.trim() ?? '',
     ownership: raw.managedDeviceOwnerType ?? 'unknown',
     osFamily: patch.osFamily,

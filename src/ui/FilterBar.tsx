@@ -49,7 +49,7 @@ function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProp
         {picker ? (
           <span class="row">
             <span class="muted small">{label}</span>
-            <span class="value-label">{selected.length === 0 ? picker : selected.length === 1 ? first : `${selected.length} ausgewählt`}</span>
+            <span class="value-label">{selected.length === 0 ? picker : selected.length === 1 ? filterValueLabel(name, first) : `${selected.length} ausgewählt`}</span>
           </span>
         ) : (
           <>

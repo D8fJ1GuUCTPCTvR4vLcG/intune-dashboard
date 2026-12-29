@@ -2,7 +2,7 @@
 // browsers never send to the web server.
 import { BIOS_STATUSES } from './bios';
 import { matchesSearch, parseSearch } from './search';
-import { PATCH_LEVELS, THREAT_LEVELS, UPDATE_RISK_LEVELS, type Device } from './types';
+import { PATCH_LEVELS, THREAT_LEVELS, UNKNOWN, UPDATE_RISK_LEVELS, type Device } from './types';
 
 /** Filters that a stored snapshot can answer as well. */
 export const SNAPSHOT_KEYS = ['company', 'version', 'build', 'manufacturer'] as const;
@@ -74,6 +74,8 @@ export const isFiltered = (state: ViewState): boolean =>
 export const toggle = (list: readonly string[], value: string): string[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
+const CAN_BE_UNKNOWN: readonly FilterKey[] = SNAPSHOT_KEYS;
+
 const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   status: PATCH_LEVELS,
   risk: UPDATE_RISK_LEVELS,
@@ -82,13 +84,31 @@ const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   severity: SEVERITY_KEYS,
 };
 
+/** Values that older versions wrote in German. Their links and stored snapshots still have to work. */
+const LEGACY_UNKNOWN = 'Unbekannt';
+const LEGACY_VALUES: Partial<Record<FilterKey, Record<string, string>>> = {
+  company: { [LEGACY_UNKNOWN]: UNKNOWN },
+  version: { [LEGACY_UNKNOWN]: UNKNOWN },
+  build: { [LEGACY_UNKNOWN]: UNKNOWN },
+  manufacturer: { [LEGACY_UNKNOWN]: UNKNOWN },
+  os: { Andere: 'other' },
+};
+/** Marks a link whose values are not legacy values, for example of a company that is really called "Unbekannt". */
+const FORMAT_KEY = 'v';
+const FORMAT = '2';
+
+/** Translates one value of an older version. */
+export const fromLegacy = (key: FilterKey, value: string): string => LEGACY_VALUES[key]?.[value] ?? value;
+
 export function parseHash(hash: string): Route {
   const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(query);
   const [view, section] = MOVED[path] ?? [VIEWS.find((item) => item === path) ?? 'overview', null];
   const state = defaultState(view);
+  const isLegacy = params.get(FORMAT_KEY) !== FORMAT;
   for (const key of filterKeysOf(view)) {
-    state[key] = [...new Set(params.getAll(key).filter((value) => value !== '' && (ALLOWED[key]?.includes(value) ?? true)))];
+    const values = params.getAll(key).map((value) => (isLegacy ? fromLegacy(key, value) : value));
+    state[key] = [...new Set(values.filter((value) => ALLOWED[key]?.includes(value) ?? (value !== UNKNOWN || CAN_BE_UNKNOWN.includes(key))))];
   }
   state.q = params.get('q') ?? '';
   const sync = params.get('sync');
@@ -107,6 +127,7 @@ export function formatHash(view: View, state: ViewState): string {
   const base = defaultState(view);
   const params = new URLSearchParams();
   for (const key of filterKeysOf(view)) for (const value of state[key]) params.append(key, value);
+  if ([...params].some(([key, value]) => fromLegacy(key as FilterKey, value) !== value)) params.set(FORMAT_KEY, FORMAT);
   if (state.q) params.set('q', state.q);
   if (state.sync !== 'any') params.set('sync', state.sync);
   if (state.unsupported) params.set('unsupported', '1');
@@ -180,19 +201,19 @@ export function filterOptions(devices: readonly Device[], state: ViewState, key:
   return countValues(filterDevices(devices, { ...state, [key]: [] }).map(SNAPSHOT_VALUE[key]), state[key], key);
 }
 
-/** Selected values stay in the list even if no item has them any more. */
+/** Selected values stay in the list even if no item has them any more. Unknown values come last. */
 export function countValues(values: readonly string[], selected: readonly string[], key: FilterKey): [string, number][] {
   const counts = new Map(selected.map((value) => [value, 0]));
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
   const direction = key === 'version' || key === 'build' ? -1 : 1;
-  return [...counts].sort(([a], [b]) => direction * a.localeCompare(b, 'de', { numeric: true }));
+  return [...counts].sort(([a], [b]) => Number(a === UNKNOWN) - Number(b === UNKNOWN) || direction * a.localeCompare(b, 'de', { numeric: true }));
 }
 
 const SORT_VALUE: Record<SortKey, (device: Device) => string | number | null> = {
-  name: (d) => d.name,
-  company: (d) => d.company,
+  name: (d) => d.name || null,
+  company: (d) => d.company || null,
   user: (d) => d.user || d.upn || null,
-  build: (d) => d.build,
+  build: (d) => d.build || null,
   months: (d) => d.monthsBehind,
   sync: (d) => (d.lastSync === null ? null : Date.parse(d.lastSync)),
   compliance: (d) => d.compliance,

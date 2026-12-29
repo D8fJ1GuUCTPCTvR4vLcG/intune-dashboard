@@ -7,8 +7,8 @@ describe('company resolution', () => {
   it.each([
     ['Contoso', 'Lager', 'Contoso', 'user'],
     ['  ', 'Lager', 'Lager', 'category'],
-    [null, 'Unknown', 'Unbekannt', 'none'],
-    [undefined, '', 'Unbekannt', 'none'],
+    [null, 'Unknown', '', 'none'],
+    [undefined, '', '', 'none'],
   ] as const)('resolves %s / %s', (user, category, company, companySource) =>
     expect(resolveCompany(user, category)).toEqual({ company, companySource }),
   );

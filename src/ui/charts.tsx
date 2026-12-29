@@ -6,7 +6,7 @@ import type { TrendDay } from '../domain/trend';
 import { toggle, UNKNOWN_MONTH, type ViewState } from '../domain/view';
 import { Card, DataTable, Empty } from './components';
 import type { Update } from './FilterBar';
-import { formatDate, formatMonth, formatNumber, formatPercent, monthLabel, PATCH_LABELS } from './labels';
+import { formatDate, formatMonth, formatNumber, formatPercent, monthLabel, orUnknown, PATCH_LABELS, versionKeyLabel } from './labels';
 
 /** Width of the element in pixels, so that text keeps its size on every screen. */
 function useWidth(initial: number) {
@@ -60,7 +60,7 @@ export function VersionCard({ kpis, state, update }: ChartProps) {
         <DataTable
           label="Geräte je Windows-Version"
           columns={[{ label: 'Version' }, { label: 'Geräte', number: true }, { label: 'Anteil', number: true }]}
-          rows={kpis.versions.map(({ key, name, count }) => ({ key, cells: [name, formatNumber(count), formatPercent(count, kpis.total)] }))}
+          rows={kpis.versions.map(({ key, count }) => ({ key, cells: [versionKeyLabel(key), formatNumber(count), formatPercent(count, kpis.total)] }))}
         />
       }
     >
@@ -75,7 +75,8 @@ export function VersionCard({ kpis, state, update }: ChartProps) {
               </span>
             ))}
           </div>
-          {kpis.versions.map(({ key, name, count }) => {
+          {kpis.versions.map(({ key, count }) => {
+            const name = versionKeyLabel(key);
             const selected = state.version.includes(key);
             return (
               <button
@@ -86,7 +87,7 @@ export function VersionCard({ kpis, state, update }: ChartProps) {
                 aria-label={`${name}: ${formatNumber(count)} Geräte, ${formatPercent(count, kpis.total)}`}
                 onClick={() => update({ version: toggle(state.version, key) })}
               >
-                <span class="name">{name.replace('Windows', 'Win').replace('(Version unbekannt)', '(unbekannt)')}</span>
+                <span class="name">{name.replace('Windows', 'Win')}</span>
                 <span class="plot">
                   <span class="bar" style={{ width: `${(count / top) * 100}%` }} />
                   <small>{formatNumber(count)}</small>
@@ -213,16 +214,17 @@ const COMPANIES_SHOWN = 10;
 
 function CompanyRow({ item, largest, selected, onToggle }: { item: CompanyFigures; largest: number; selected: boolean; onToggle: () => void }) {
   const share = formatPercent(item.current, item.total);
+  const name = orUnknown(item.company);
   return (
     <button
       type="button"
       class="hbar"
       aria-pressed={selected}
-      aria-label={`${item.company}: ${share} aktuell, ${formatNumber(item.current)} von ${formatNumber(item.total)} Geräten`}
-      title={`${item.company}: ${formatNumber(item.current)} von ${formatNumber(item.total)} Geräten aktuell, ${formatNumber(item.behind3plus)} mit 3+ Monaten Rückstand`}
+      aria-label={`${name}: ${share} aktuell, ${formatNumber(item.current)} von ${formatNumber(item.total)} Geräten`}
+      title={`${name}: ${formatNumber(item.current)} von ${formatNumber(item.total)} Geräten aktuell, ${formatNumber(item.behind3plus)} mit 3+ Monaten Rückstand`}
       onClick={onToggle}
     >
-      <span class="name">{item.company}</span>
+      <span class="name">{name}</span>
       <span class="lane">
         <span class="track" style={{ width: `${(item.total / largest) * 100}%` }}>
           {item.current > 0 && <span class="fill good" style={{ width: `${(item.current / item.total) * 100}%` }} />}
@@ -257,7 +259,7 @@ export function CompanyCard({ kpis, state, update }: ChartProps) {
           ]}
           rows={companies.map((item) => ({
             key: item.company,
-            cells: [item.company, formatNumber(item.total), formatPercent(item.current, item.total), formatNumber(item.behind3plus), item.averageRisk ?? '–'],
+            cells: [orUnknown(item.company), formatNumber(item.total), formatPercent(item.current, item.total), formatNumber(item.behind3plus), item.averageRisk ?? '–'],
           }))}
         />
       }

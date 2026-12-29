@@ -123,7 +123,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
         operatingSystem: 'Windows',
         complianceState: pick(COMPLIANCE),
         partnerReportedThreatState: pick(THREATS),
-        deviceCategoryDisplayName: hasUser ? 'Unknown' : 'Empfang (Demo)',
+        deviceCategoryDisplayName: hasUser ? 'Unknown' : 'Kiosk (Demo)',
         lastSyncDateTime: syncAge > 0.995 ? '0001-01-01T00:00:00Z' : new Date(now - daysSinceSync * DAY).toISOString(),
       },
     };
@@ -158,7 +158,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     prepare: () => Promise.resolve(),
     isGranted: () => true,
     catalog: loadCatalog,
-    tenantName: () => Promise.resolve('Demo-Mandant'),
+    tenantName: () => Promise.resolve('Contoso (Demo)'),
     devices: async ({ signal }) => {
       const releases = await loadCatalog(signal);
       return devices.map((device) => ({ ...device.raw, osVersion: osVersionOn(device, releases, now) }));
@@ -184,7 +184,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
           const rows = devices.map((device) =>
             toDevice({ ...device.raw, osVersion: osVersionOn(device, releases, time), lastSyncDateTime: shift(device.raw.lastSyncDateTime) }, context),
           );
-          history.push({ tenantId: TENANT, date, rows: aggregate(rows) });
+          history.push({ tenantId: TENANT, date, format: 2, rows: aggregate(rows) });
         }
         return history;
       },

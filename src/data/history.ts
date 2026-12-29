@@ -1,4 +1,4 @@
-import type { Snapshot } from '../domain/snapshots';
+import { readSnapshot, type Snapshot } from '../domain/snapshots';
 
 const DATABASE = 'windows-dashboard';
 const STORE = 'snapshots';
@@ -32,8 +32,8 @@ export async function saveSnapshot(snapshot: Snapshot): Promise<void> {
   });
 }
 
-export const loadSnapshots = (tenantId: string): Promise<Snapshot[]> =>
-  withStore('readonly', (store) => settle(store.getAll(tenantRange(tenantId)) as IDBRequest<Snapshot[]>));
+export const loadSnapshots = async (tenantId: string): Promise<Snapshot[]> =>
+  (await withStore('readonly', (store) => settle(store.getAll(tenantRange(tenantId)) as IDBRequest<Snapshot[]>))).map(readSnapshot);
 
 export const deleteSnapshots = (tenantId: string): Promise<void> =>
   withStore('readwrite', async (store) => {

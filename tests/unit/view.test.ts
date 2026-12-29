@@ -50,6 +50,12 @@ describe('search', () => {
     ['"open phrase', ''],
   ])('finds %j', (q, expected) => expect(find({ q })).toBe(expected));
 
+  it('finds missing values with the word of either language', () => {
+    const list = [device({ id: 'x', company: '' }), device({ id: 'y', featureVersion: '', build: '', osFamily: 'other' }), device({ id: 'z' })];
+    const found = (q: string) => ids(filterDevices(list, state({ q })));
+    expect(['unbekannt', 'unknown', 'firma:unbekannt', 'company:unknown', 'build:unknown', '-unknown'].map(found)).toEqual(['xy', 'xy', 'x', 'x', 'y', 'z']);
+  });
+
   it('treats an unknown field as text', () => expect(parseSearch('10:30')).toEqual([{ value: '10:30', field: null, negate: false }]));
 
   it('marks matches, but only in the named field', () => {
@@ -119,6 +125,12 @@ describe('sorting and paging', () => {
 
   it('sorts builds numerically', () => expect(ids(sortDevices(devices, { sort: 'build', descending: false }))).toBe('bcad'));
 
+  it('puts devices without company last, whatever the language calls them', () => {
+    const list = [device({ id: 'x', company: '' }), device({ id: 'y', company: 'Zeta' }), device({ id: 'z', company: 'Alpha' })];
+    expect([false, true].map((descending) => ids(sortDevices(list, { sort: 'company', descending })))).toEqual(['zyx', 'yzx']);
+    expect(filterOptions(list, state({}), 'company').map(([value]) => value)).toEqual(['Alpha', 'Zeta', '']);
+  });
+
   it('clamps the page', () => {
     const items = Array.from({ length: 53 }, (_, index) => index);
     expect(paginate(items, 3, 25)).toEqual({ items: [50, 51, 52], page: 3, pages: 3 });
@@ -160,6 +172,27 @@ describe('URL fragment', () => {
     expect(parseHash('#/bios?sort=risk&bios=evil&severity=1').state).toEqual(defaultState('bios'));
   });
 
+  it('opens links with the German values of older versions', () => {
+    expect(parseHash('#/overview?company=Unbekannt&company=Contoso&version=Unbekannt&build=Unbekannt&manufacturer=Unbekannt&os=Andere').state).toEqual(
+      state({ company: ['', 'Contoso'], version: [''], build: [''], manufacturer: [''], os: ['other'] }),
+    );
+  });
+
+  it('writes missing values without a word of any language', () => {
+    const missing = state({ company: ['', 'Contoso'], build: [''], os: ['other'] });
+    expect(formatHash('overview', missing)).toBe('#/overview?company=&company=Contoso&build=&os=other');
+    expect(parseHash(formatHash('overview', missing)).state).toEqual(missing);
+  });
+
+  it('separates a company that is called "Unbekannt" from a missing one', () => {
+    const real = state({ company: ['Unbekannt'] });
+    expect(formatHash('overview', real)).toBe('#/overview?company=Unbekannt&v=2');
+    expect(parseHash(formatHash('overview', real)).state).toEqual(real);
+    const list = [device({ id: 'x', company: 'Unbekannt' }), device({ id: 'y', company: '' })];
+    expect(ids(filterDevices(list, real))).toBe('x');
+    expect(ids(filterDevices(list, state({ company: [''] })))).toBe('y');
+  });
+
   it('ignores invalid values', () => {
     expect(parseHash('#/nope?foo=1&sort=evil&dir=sideways&page=-4&size=7&status=evil&sync=x&risk=')).toEqual({
       view: 'overview',
@@ -177,8 +210,8 @@ describe('key figures', () => {
     expect(kpis.level).toEqual({ current: 2, behind1: 1, behind2: 0, behind3plus: 1, unknown: 0 });
     expect(kpis.risk).toEqual({ low: 2, medium: 1, high: 0, critical: 1 });
     expect(kpis.versions).toEqual([
-      { key: '24H2 (Windows 11)', name: 'Windows 11 24H2', count: 3 },
-      { key: '22H2 (Windows 10)', name: 'Windows 10 22H2', count: 1 },
+      { key: '24H2 (Windows 11)', count: 3 },
+      { key: '22H2 (Windows 10)', count: 1 },
     ]);
     expect(kpis.months).toEqual([{ month: '2026-01', count: 1 }, { month: '2026-06', count: 3 }]);
     expect(kpis.companies.map(({ company, total, current }) => [company, total, current])).toEqual([
@@ -189,9 +222,9 @@ describe('key figures', () => {
   });
 
   it('orders versions by age and puts unknown values last', () => {
-    const list = ['1809 (Windows 10)', 'Unbekannt', '22H2 (Windows 10)', '21H2 (Windows 11)', '26H1 (Windows 11)'].map((featureVersion) => device({ featureVersion, patchMonth: null }));
+    const list = ['1809 (Windows 10)', '', '22H2 (Windows 10)', '21H2 (Windows 11)', '26H1 (Windows 11)'].map((featureVersion) => device({ featureVersion, patchMonth: null }));
     expect(computeKpis([...list, device({})]).versions.map(({ key }) => key)).toEqual([
-      '26H1 (Windows 11)', '24H2 (Windows 11)', '21H2 (Windows 11)', '22H2 (Windows 10)', '1809 (Windows 10)', 'Unbekannt',
+      '26H1 (Windows 11)', '24H2 (Windows 11)', '21H2 (Windows 11)', '22H2 (Windows 10)', '1809 (Windows 10)', '',
     ]);
     expect(computeKpis([...list, device({})]).months.map(({ month }) => month)).toEqual(['2026-06', 'unknown']);
   });

@@ -1,7 +1,8 @@
 import { NO_MACHINE_TYPE } from '../domain/biosView';
 import type { BiosStatus } from '../domain/bios';
+import { versionName } from '../domain/patch';
 import { UNKNOWN_MONTH, type FilterKey, type SeverityKey, type View } from '../domain/view';
-import type { AlertSeverity, AlertStatus, CompanySource, Edition, PatchLevel, SupportEnd, ThreatLevel, UpdateRiskLevel } from '../domain/types';
+import { UNKNOWN, type AlertSeverity, type AlertStatus, type CompanySource, type Device, type Edition, type OsFamily, type PatchLevel, type SecurityAlert, type SupportEnd, type ThreatLevel, type UpdateRiskLevel } from '../domain/types';
 
 export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'info';
 
@@ -48,6 +49,8 @@ export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
   resolved: 'Gelöst',
   unknown: 'Unbekannt',
 };
+
+export const alertTitle = ({ title }: Pick<SecurityAlert, 'title'>): string => title || 'Ohne Titel';
 
 export const BIOS_LABELS: Record<BiosStatus, Status> = {
   current: { label: 'Aktuell', tone: 'good' },
@@ -127,6 +130,15 @@ export const VIEW_LABELS: Record<View, string> = {
   permissions: 'Berechtigungen',
 };
 
+/** Name or value for display. Missing ones are neutral in the data. */
+export const orUnknown = (value: string): string => value || 'Unbekannt';
+export const osLabel = (os: OsFamily): string => (os === 'other' ? 'Andere' : os);
+/** "Windows 11 24H2", also for devices whose version is unknown. */
+export const versionLabelOf = ({ featureVersion, osFamily }: Pick<Device, 'featureVersion' | 'osFamily'>): string =>
+  versionName(featureVersion) ?? `${osLabel(osFamily)} (Version unbekannt)`;
+export const fullBuild = (build: string): string => (build === UNKNOWN ? orUnknown(build) : `10.0.${build}`);
+export const hardwareLabel = ({ manufacturer, model }: Pick<Device, 'manufacturer' | 'model'>): string => `${orUnknown(manufacturer)} ${orUnknown(model)}`;
+
 const numberFormat = new Intl.NumberFormat('de-DE');
 const percentFormat = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' });
@@ -176,8 +188,10 @@ export function filterValueLabel(key: FilterKey, value: string): string {
       return monthLabel(value);
     case 'version':
       return versionKeyLabel(value);
+    case 'os':
+      return osLabel(value as OsFamily);
     default:
-      return value;
+      return orUnknown(value);
   }
 }
 
@@ -185,7 +199,7 @@ export function filterValueLabel(key: FilterKey, value: string): string {
 export const formatAge = (days: number | null): string => (days === null ? '–' : relativeFormat.format(-days, 'day'));
 
 /** "24H2 (Windows 11)" becomes "Windows 11 24H2". */
-export const versionKeyLabel = (key: string): string => key.replace(/^(.+) \((.+)\)$/, '$2 $1');
+export const versionKeyLabel = (key: string): string => versionName(key) ?? orUnknown(key);
 
 const relativeFormat = new Intl.RelativeTimeFormat('de-DE', { numeric: 'auto' });
 

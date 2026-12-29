@@ -1,11 +1,9 @@
 import { UNKNOWN_MONTH } from './view';
-import { UNKNOWN_VERSION, versionName } from './patch';
-import type { Device, PatchLevel, UpdateRiskLevel } from './types';
+import { UNKNOWN, type Device, type PatchLevel, type UpdateRiskLevel } from './types';
 
 export interface VersionCount {
   /** Filter value. */
   key: string;
-  name: string;
   count: number;
 }
 
@@ -37,7 +35,7 @@ export interface Kpis {
 
 /** "24H2" becomes 2402, so that it sorts after "1809" and "22H2". */
 function versionRank(key: string): number {
-  if (key === UNKNOWN_VERSION) return -1;
+  if (key === UNKNOWN) return -1;
   const half = /^(\d{2})H(\d)/.exec(key);
   const family = key.includes('Windows 11') ? 10_000 : 0;
   return family + (half ? Number(half[1]) * 100 + Number(half[2]) : Number.parseInt(key, 10));
@@ -72,7 +70,7 @@ export function computeKpis(devices: readonly Device[]): Kpis {
     const key = device.featureVersion;
     const version = versions.get(key);
     if (version) version.count += 1;
-    else versions.set(key, { key, name: key === UNKNOWN_VERSION ? 'Unbekannt' : versionName(device), count: 1 });
+    else versions.set(key, { key, count: 1 });
 
     const month = device.patchMonth ?? UNKNOWN_MONTH;
     months.set(month, (months.get(month) ?? 0) + 1);

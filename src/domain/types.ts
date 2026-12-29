@@ -1,5 +1,12 @@
 import type { UpdateRisk } from './risk';
 
+/**
+ * Stands for a missing company, manufacturer, model, name, version or build. It is the same in every
+ * language and never equals a reported value, because those are trimmed and not empty. The user
+ * interface and the exports translate it.
+ */
+export const UNKNOWN = '';
+
 export type SupportEnd = string | null;
 
 export interface Release {
@@ -35,7 +42,7 @@ export type Edition = 'consumer' | 'enterprise' | 'ltsc' | 'iotLtsc' | 'unknown'
 export const PATCH_LEVELS = ['current', 'behind1', 'behind2', 'behind3plus', 'unknown'] as const;
 export type PatchLevel = (typeof PATCH_LEVELS)[number];
 
-export type OsFamily = 'Windows 11' | 'Windows 10' | 'Andere';
+export type OsFamily = 'Windows 11' | 'Windows 10' | 'other';
 
 /** Threat state that a Mobile Threat Defense partner reports to Intune. */
 export const THREAT_LEVELS = ['high', 'medium', 'low', 'none', 'unknown'] as const;
@@ -70,6 +77,7 @@ export interface RawDevice {
 export interface Device {
   id: string;
   entraDeviceId: string;
+  /** Like company, manufacturer, model, featureVersion and build, UNKNOWN if it is missing. */
   name: string;
   user: string;
   upn: string;
@@ -116,9 +124,11 @@ export type AlertStatus = 'new' | 'inProgress' | 'resolved' | 'unknown';
 
 export interface SecurityAlert {
   id: string;
+  /** As sent by Microsoft, or empty. */
   title: string;
   severity: AlertSeverity;
   status: AlertStatus;
+  /** As sent by Microsoft, or empty. */
   product: string;
   created: string | null;
   url: string | null;

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import type { BiosData } from '../data/useBios';
 import { ageInDays, biosName, lenovoSupportUrl, type DeviceBios } from '../domain/bios';
 import { kbUrl } from '../domain/export';
-import { isOver, versionName } from '../domain/patch';
+import { isOver } from '../domain/patch';
 import { localDay } from '../domain/snapshots';
 import type { Device, SecurityAlert } from '../domain/types';
 import { BiosStatusPill, CATALOG_NOTE, INVENTORY_NOTE, SeverityPill } from './BiosView';
@@ -10,6 +10,7 @@ import { Dialog, ExternalLink, StatusPill } from './components';
 import { patchPillLabel, RiskMeter } from './DeviceTable';
 import {
   ALERT_STATUS_LABELS,
+  alertTitle,
   COMPANY_SOURCE_LABELS,
   complianceStatus,
   EDITION_LABELS,
@@ -17,6 +18,9 @@ import {
   formatDate,
   formatDateTime,
   formatMonth,
+  fullBuild,
+  hardwareLabel,
+  orUnknown,
   OWNERSHIP_LABELS,
   PATCH_LABELS,
   relativeTime,
@@ -25,6 +29,7 @@ import {
   THREAT_LABELS,
   THREAT_LEVEL_LABELS,
   UPDATE_RISK_LABELS,
+  versionLabelOf,
 } from './labels';
 
 const RELEASE_PAGES: Record<string, string> = {
@@ -109,7 +114,7 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
   const risk = device.updateRisk;
   const releasePage = RELEASE_PAGES[device.osFamily];
   return (
-    <Dialog kind="drawer" title={device.name} onClose={onClose}>
+    <Dialog kind="drawer" title={orUnknown(device.name)} onClose={onClose}>
       <div class="row">
         <StatusPill status={PATCH_LABELS[device.patchLevel]} label={patchPillLabel(device)} />
         {risk && (
@@ -137,9 +142,9 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
       <h3>Windows-Update</h3>
       <Facts
         facts={[
-          ['Windows', versionName(device)],
+          ['Windows', versionLabelOf(device)],
           ['Edition', EDITION_LABELS[device.edition]],
-          ['Vollständiger Build', `10.0.${device.build}`],
+          ['Vollständiger Build', fullBuild(device.build)],
           [
             'Installiertes Update (abgeleitet)',
             <>
@@ -157,10 +162,10 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
       <h3>Gerät</h3>
       <Facts
         facts={[
-          ['Firma', <>{device.company} <span class="muted small">({COMPANY_SOURCE_LABELS[device.companySource]})</span></>],
+          ['Firma', <>{orUnknown(device.company)} <span class="muted small">({COMPANY_SOURCE_LABELS[device.companySource]})</span></>],
           ['Mandant', tenantName ?? '–'],
           ['Hauptbenutzer', [device.user, device.upn].filter(Boolean).join(' · ') || 'Kein Hauptbenutzer'],
-          ['Hardware', `${device.manufacturer} ${device.model}`],
+          ['Hardware', hardwareLabel(device)],
           ['Seriennummer', device.serialNumber || '–'],
           ['Besitz', OWNERSHIP_LABELS[device.ownership] ?? 'Unbekannt'],
           ['Konformität', <StatusPill key="compliance" status={complianceStatus(device.compliance)} />],
@@ -182,7 +187,7 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
         <ul class="stack">
           {own.map((alert) => (
             <li key={alert.id}>
-              <StatusPill status={SEVERITY_LABELS[alert.severity]} /> {alert.title} <span class="muted">– {ALERT_STATUS_LABELS[alert.status]}, {formatDate(alert.created)}</span>
+              <StatusPill status={SEVERITY_LABELS[alert.severity]} /> {alertTitle(alert)} <span class="muted">– {ALERT_STATUS_LABELS[alert.status]}, {formatDate(alert.created)}</span>
             </li>
           ))}
         </ul>

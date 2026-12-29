@@ -134,7 +134,7 @@ export function useDashboard(source: DataSource, consentedFeatures: Feature[]): 
           const evaluate = createPatchEvaluator(catalog, today);
           const context = { evaluate, releasesKnown: true, companies: companies ?? new Map<string, string>(), skus: skus ?? new Map<string, number>(), now: Date.now() };
           const rows = devices.map((device) => toDevice(device, context));
-          await source.history.save({ tenantId: source.tenantId, date: today, rows: aggregate(rows) });
+          await source.history.save({ tenantId: source.tenantId, date: today, format: 2, rows: aggregate(rows) });
         }
         return source.history.load();
       });

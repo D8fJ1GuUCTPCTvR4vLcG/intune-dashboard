@@ -58,7 +58,7 @@ export function computeUpdateRisk(device: RiskInput): UpdateRisk {
   }
 
   if (device.supported === false) {
-    add(25, device.osFamily === 'Windows 10' ? 'Support für Windows 10 beendet (ESU erforderlich)' : `Support für ${versionName(device)} beendet`);
+    add(25, device.osFamily === 'Windows 10' ? 'Support für Windows 10 beendet (ESU erforderlich)' : `Support für ${versionName(device.featureVersion) ?? device.osFamily} beendet`);
   }
 
   const days = device.daysSinceSync;

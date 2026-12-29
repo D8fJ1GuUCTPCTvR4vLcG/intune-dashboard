@@ -1,5 +1,5 @@
 import { formatBuild, parseBuild } from './build';
-import type { Device, Edition, OsFamily, PatchLevel, Release, ReleaseCatalog, SupportEnd, WindowsVersion } from './types';
+import { UNKNOWN, type Edition, type OsFamily, type PatchLevel, type Release, type ReleaseCatalog, type SupportEnd, type WindowsVersion } from './types';
 
 export interface PatchState {
   osFamily: OsFamily;
@@ -15,22 +15,20 @@ export interface PatchState {
   latestKb: string | null;
 }
 
-export const UNKNOWN_VERSION = 'Unbekannt';
-
 export const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
 
 /** Key of a version in filters, links and the stored history. */
 export const versionLabel = ({ product, version }: WindowsVersion): string => `${version} (${product})`;
 
-/** Name for display, for example "Windows 11 24H2". */
-export function versionName({ featureVersion, osFamily }: Pick<Device, 'featureVersion' | 'osFamily'>): string {
+/** Name for display, for example "Windows 11 24H2". Null for an unknown version. */
+export function versionName(featureVersion: string): string | null {
   const match = /^(.+) \((.+)\)$/.exec(featureVersion);
-  return match ? `${match[2] ?? ''} ${match[1] ?? ''}` : `${osFamily} (Version unbekannt)`;
+  return match && `${match[2] ?? ''} ${match[1] ?? ''}`;
 }
 
 /** Windows 11 starts at build 22000. Windows 10 spans 10240 to 19045. */
 export function osFamilyOf(build: number | undefined): OsFamily {
-  if (build === undefined || build < 10240) return 'Andere';
+  if (build === undefined || build < 10240) return 'other';
   return build >= 22000 ? 'Windows 11' : 'Windows 10';
 }
 
@@ -83,8 +81,8 @@ export function createPatchEvaluator(catalog: ReleaseCatalog | null, today: stri
     const parsed = parseBuild(osVersion);
     const base: PatchState = {
       osFamily: osFamilyOf(parsed?.build),
-      featureVersion: UNKNOWN_VERSION,
-      build: parsed ? formatBuild(parsed) : UNKNOWN_VERSION,
+      featureVersion: UNKNOWN,
+      build: parsed ? formatBuild(parsed) : UNKNOWN,
       level: 'unknown',
       monthsBehind: null,
       supported: null,

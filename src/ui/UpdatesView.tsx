@@ -5,7 +5,7 @@ import type { Device, ReleaseCatalog } from '../domain/types';
 import { toggle, type ViewState } from '../domain/view';
 import { Card, DataTable, Empty, ExternalLink } from './components';
 import type { Update } from './FilterBar';
-import { formatDate, formatNumber, formatPercent, monthLabel } from './labels';
+import { formatDate, formatNumber, formatPercent, monthLabel, orUnknown } from './labels';
 
 const SHOWN = 15;
 
@@ -99,7 +99,7 @@ export function UpdatesView({ catalog, devices, buildDevices, state, update }: U
           <DataTable
             label="Geräte je Build"
             columns={[{ label: 'Build' }, { label: 'Geräte', number: true }, { label: 'Anteil', number: true }]}
-            rows={builds.map(([build, count]) => ({ key: build, cells: [build, formatNumber(count), formatPercent(count, buildDevices.length)] }))}
+            rows={builds.map(([build, count]) => ({ key: build, cells: [orUnknown(build), formatNumber(count), formatPercent(count, buildDevices.length)] }))}
           />
         }
       >
@@ -115,10 +115,10 @@ export function UpdatesView({ catalog, devices, buildDevices, state, update }: U
                   type="button"
                   class={`hbar${state.build.length > 0 && !selected ? ' dim' : ''}`}
                   aria-pressed={selected}
-                  aria-label={`${build}: ${formatNumber(count)} Geräte`}
+                  aria-label={`${orUnknown(build)}: ${formatNumber(count)} Geräte`}
                   onClick={() => update({ build: toggle(state.build, build) })}
                 >
-                  <span class="name num">{build}</span>
+                  <span class="name num">{orUnknown(build)}</span>
                   <span class="track lane">
                     <span class="bar" style={{ width: `${(count / largest) * 100}%` }} />
                   </span>
