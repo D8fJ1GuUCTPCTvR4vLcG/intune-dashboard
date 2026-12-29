@@ -55,7 +55,45 @@ export const DEVICES = [
   device(4, { osVersion: '10.0.26100.600' }),
 ];
 
+const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+/** Invented machine types and versions. */
+export const biosCatalog = (generatedAt = new Date().toISOString()) => ({
+  generatedAt,
+  sources: [],
+  releases: [
+    { id: 'N9AET58', family: 'N9AE', code: '58', number: '1.58', date: day(5), severity: 1 },
+    { id: 'M9DKT38A', family: 'M9DK', code: '38', number: null, date: day(60), severity: 2 },
+  ],
+  types: { '21ZA': { model: 'ThinkPad Test', bios: [0] }, '11ZD': { model: 'ThinkCentre Test', bios: [1] } },
+});
+
+const lenovo = (index: number, model: string) => device(index, { manufacturer: index % 2 ? 'LENOVO' : 'Lenovo', model });
+export const LENOVO_DEVICES = [
+  lenovo(11, '21ZA000TEST'),
+  lenovo(12, '21ZA000TEST'),
+  lenovo(13, '11ZD000TEST'),
+  lenovo(14, '11ZD000TEST'),
+  lenovo(15, '20ZX000TEST'),
+  lenovo(16, '21ZA000TEST'),
+  lenovo(17, '21ZA000TEST'),
+  lenovo(18, '11ZD000TEST'),
+];
+export const BIOS_VERSIONS: Record<string, string | null> = {
+  'device-11': 'N9AET50W (1.50 )',
+  'device-12': 'N9AET58W (1.58 )',
+  'device-13': 'M9DKT38A',
+  'device-14': 'M9DKT30A',
+  'device-15': 'N9XET10W (1.10 )',
+  'device-16': null,
+  'device-17': 'Testbios',
+  'device-18': 'M9DKT38A',
+};
+const SERVER = device(19, { manufacturer: 'Lenovo', model: 'ThinkSystem SR650' });
+export const manyLenovo = (count: number) => Array.from({ length: count }, (_, index) => lenovo(100 + index, '21ZA000TEST'));
+
 export interface Reply {
+  /** Milliseconds until the answer. */
+  delay?: number;
   status?: number;
   body?: unknown;
   headers?: Record<string, string>;
@@ -68,6 +106,10 @@ export interface Scenario {
   users?: Responder;
   alerts?: Responder;
   beta?: Responder;
+  /** Hardware data of one device. The call number counts per device. */
+  bios?: Responder;
+  /** Null: the file is missing. */
+  biosCatalog?: object | null;
   /** Error that the sign-in page returns. */
   loginError?: { error: string; description: string } | null;
   /** Error of the token endpoint for refresh requests. */
@@ -80,7 +122,13 @@ export const error = (status: number, code: string, headers: Record<string, stri
   body: { error: { code, message: 'test' } },
   headers,
 });
+/** Devices with every BIOS status, two others and a server. */
+export const withLenovo = (values: Scenario = {}): Scenario => ({ devices: list([...DEVICES, ...LENOVO_DEVICES, SERVER]), ...values });
 export const list = (value: unknown[]): Responder => () => ({ body: { value } });
+
+export const biosReply: Responder = (url) => ({
+  body: { hardwareInformation: { systemManagementBIOSVersion: BIOS_VERSIONS[url.pathname.split('/').at(-1) ?? ''] ?? null } },
+});
 
 const base64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -93,6 +141,10 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     route.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Mock</title><script>location.replace(${JSON.stringify(target)})</script>` });
 
   await page.route('**/data/windows-releases.json', (route) => route.fulfill({ json: catalog }));
+
+  await page.route('**/data/lenovo-bios.json', (route) =>
+    scenario.biosCatalog === null ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ json: scenario.biosCatalog ?? biosCatalog() }),
+  );
 
   await page.route('https://login.microsoftonline.com/**', async (route) => {
     const url = new URL(route.request().url());
@@ -140,20 +192,24 @@ export async function mock(page: Page, scenario: Scenario = {}) {
   });
 
   const calls = new Map<string, number>();
-  const reply = (route: Route, url: URL, key: string, responder: Responder) => {
+  const reply = async (route: Route, url: URL, key: string, responder: Responder) => {
     const call = (calls.get(key) ?? 0) + 1;
     calls.set(key, call);
-    const { status = 200, body = {}, headers = {} } = responder(url, call);
-    return route.fulfill({
-      status,
-      headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Retry-After', ...headers },
-      json: body,
-    });
+    const { status = 200, body = {}, headers = {}, delay = 0 } = responder(url, call);
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    // The app may have cancelled the request in the meantime.
+    await route
+      .fulfill({ status, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Retry-After', ...headers }, json: body })
+      .catch((cause: unknown) => {
+        if (!delay) throw cause;
+      });
   };
   await page.route('https://graph.microsoft.com/**', (route) => {
     const url = new URL(route.request().url());
     log.push({ method: route.request().method(), url });
     if (url.pathname === '/beta/deviceManagement/managedDevices') return reply(route, url, 'beta', scenario.beta ?? list(DEVICES.map(({ id }) => ({ id, skuNumber: 4 }))));
+    const [, biosDevice] = /^\/beta\/deviceManagement\/managedDevices\/([^/]+)$/.exec(url.pathname) ?? [];
+    if (biosDevice) return reply(route, url, biosDevice, scenario.bios ?? biosReply);
     if (url.pathname === '/v1.0/deviceManagement/managedDevices') return reply(route, url, 'devices', scenario.devices ?? list(DEVICES));
     if (url.pathname === '/v1.0/users') return reply(route, url, 'users', scenario.users ?? list([1, 2, 3].map((index) => ({ id: userId(index), companyName: index === 2 ? 'Fabrikam AG' : 'Contoso GmbH' }))));
     if (url.pathname === '/v1.0/organization') return reply(route, url, 'organization', list([{ id: TENANT, displayName: 'Testmandant' }]));
@@ -164,7 +220,8 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     }
     return reply(route, url, 'other', error(404, 'NotFound'));
   });
-  return { log, graph: () => log.filter(({ url }) => url.hostname === 'graph.microsoft.com') };
+  const graph = () => log.filter(({ url }) => url.hostname === 'graph.microsoft.com');
+  return { log, graph, bios: () => graph().filter(({ url }) => url.pathname.startsWith('/beta/deviceManagement/managedDevices/')) };
 }
 
 export async function signIn(page: Page, path = '') {

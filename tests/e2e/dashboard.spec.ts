@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
-import { DEVICES, expectReady, mock, signIn, tile, watchProblems } from './mock';
+import { DEVICES, expectReady, mock, signIn, tile, watchProblems, withLenovo } from './mock';
 
 const rows = (page: Page) => page.locator('table.devices tbody tr');
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
@@ -200,16 +200,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`meets WCAG 2.2 AA in every view (${colorScheme})`, async ({ page }) => {
     test.slow();
     await page.emulateMedia({ colorScheme });
-    await mock(page);
+    await mock(page, withLenovo());
     await signIn(page);
-    await expectReady(page);
+    await expect(tile(page, 'Geräte gesamt')).toHaveText('13');
     const check = async (name: string) => {
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
       expect(violations.map(({ id, nodes }) => `${name}: ${id} ${nodes[0]?.html ?? ''}`)).toEqual([]);
     };
-    for (const name of ['Übersicht', 'Updates', 'Sicherheit', 'Berechtigungen']) {
+    for (const name of ['Übersicht', 'Updates', 'BIOS', 'Sicherheit', 'Berechtigungen']) {
       await open(page, name);
       await expect(page).toHaveTitle(new RegExp(`^${name}`));
+      if (name === 'BIOS') await expect(page.locator('.progress')).toHaveCount(0);
       await check(name);
     }
     await open(page, 'Übersicht');
@@ -248,7 +249,7 @@ test('demo mode is labelled, needs no network and handles 5,000 devices', async 
     return result;
   });
   expect(Math.max(...durations)).toBeLessThan(1000);
-  for (const name of ['Updates', 'Sicherheit', 'Übersicht']) {
+  for (const name of ['Updates', 'BIOS', 'Sicherheit', 'Übersicht']) {
     await open(page, name);
     await expect(page.locator('.card').first()).toBeVisible();
     await expect(page.locator('.demo')).toBeVisible();
@@ -263,7 +264,7 @@ for (const width of [375, 768, 1440]) {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('?demo=1');
     await expect(rows(page).first()).toBeVisible();
-    for (const name of ['Updates', 'Sicherheit', 'Übersicht']) {
+    for (const name of ['Updates', 'BIOS', 'Sicherheit', 'Übersicht']) {
       await open(page, name);
       await expect(page.locator('.card').first()).toBeVisible();
       expect(await overflow(page)).toBeLessThanOrEqual(0);
