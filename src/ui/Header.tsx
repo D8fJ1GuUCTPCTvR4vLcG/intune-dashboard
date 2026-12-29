@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Account } from '../auth/service';
 import type { DashboardData } from '../data/useDashboard';
 import { formatHash, tableOf, VIEWS, type View, type ViewState } from '../domain/view';
@@ -66,6 +66,14 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
   const i18n = useI18n();
   const { t } = i18n;
   const demo = account === null;
+  const nav = useRef<HTMLElement>(null);
+  // The navigation scrolls on small screens and must show where the user is.
+  useLayoutEffect(() => {
+    const link = nav.current?.querySelector('[aria-current]');
+    if (!nav.current || !link) return;
+    const [outer, inner] = [nav.current.getBoundingClientRect(), link.getBoundingClientRect()];
+    nav.current.scrollLeft += Math.min(0, inner.left - outer.left) + Math.max(0, inner.right - outer.right);
+  }, [view, i18n]);
   const busy = data.devices.loading;
   const openAlerts = data.alerts.data?.filter((alert) => alert.status !== 'resolved').length ?? 0;
   return (
@@ -75,7 +83,7 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
         Windows Dashboard <small>(Intune)</small>
       </h1>
       {demo ? <span class="badge mock">{t('header.demo')}</span> : <span class="badge live">{t('header.live')}</span>}
-      <nav class="nav" aria-label={t('header.nav')}>
+      <nav ref={nav} class="nav" aria-label={t('header.nav')}>
         {VIEWS.filter((item) => !demo || item !== 'permissions').map((item) => (
           <a key={item} href={formatHash(item, tableOf(item) === tableOf(view) ? state : { ...state, page: 1 })} aria-current={item === view ? 'page' : undefined}>
             {t(`view.${item}`)}
