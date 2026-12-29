@@ -224,9 +224,9 @@ export async function mock(page: Page, scenario: Scenario = {}) {
   return { log, graph, bios: () => graph().filter(({ url }) => url.pathname.startsWith('/beta/deviceManagement/managedDevices/')) };
 }
 
-export async function signIn(page: Page, path = '') {
+export async function signIn(page: Page, path = '', button = 'Mit Microsoft anmelden') {
   await page.goto(path);
-  await page.getByRole('button', { name: 'Mit Microsoft anmelden' }).click();
+  await page.getByRole('button', { name: button }).click();
 }
 
 export const tile = (page: Page, label: string) => page.locator('.tile').filter({ hasText: label }).locator('.value');
