@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Feature } from '../auth/scopes';
 import type { Problem, ProblemAction } from '../data/problems';
 import { highlight, type SearchField, type SearchTerm } from '../domain/search';
@@ -118,7 +118,7 @@ export const Skeletons = ({ text }: { text: string }) => (
 export function Dialog({ kind, title, onClose, children }: { kind: 'drawer' | 'modal'; title: string; onClose: () => void; children: ComponentChildren }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
@@ -151,7 +151,8 @@ export function usePopup() {
     const shift = left < EDGE ? EDGE - left : Math.min(0, document.documentElement.clientWidth - EDGE - right);
     if (shift !== 0) popup.style.transform = `translateX(${shift}px)`;
   }, [open]);
-  useEffect(() => {
+  // Without a delay, so that a key pressed right after opening is not lost.
+  useLayoutEffect(() => {
     if (!open) return undefined;
     const leave = (event: Event) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
