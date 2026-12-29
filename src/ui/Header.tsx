@@ -12,7 +12,7 @@ function AccountMenu({ account, tenantName, onSignOut }: { account: Account; ten
   return (
     <div ref={root}>
       <details class="account select" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary class="btn">
+        <summary class="btn" title={account.username}>
           <span>{account.username}</span>
           <Icon name="chevron" size={14} />
         </summary>
