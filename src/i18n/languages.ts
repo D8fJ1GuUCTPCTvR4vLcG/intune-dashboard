@@ -1,4 +1,5 @@
 import { de } from './de';
+import { en } from './en';
 import type { Message, MessageKey, PlainKey } from './types';
 
 interface LanguageDefinition {
@@ -14,6 +15,7 @@ const define = <const L extends Record<string, LanguageDefinition>>(languages: L
 /** All supported languages. A new one needs a dictionary and an entry here. */
 export const LANGUAGES = define({
   de: { name: 'Deutsch', locale: 'de-DE', messages: de },
+  en: { name: 'English', locale: 'en-US', messages: en },
 });
 
 export type Language = keyof typeof LANGUAGES;

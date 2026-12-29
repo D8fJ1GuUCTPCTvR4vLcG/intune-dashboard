@@ -313,7 +313,6 @@ export const de = {
   'kpi.stale.foot': '{share} · Daten evtl. veraltet',
   'kpi.windows10': 'Noch Windows 10',
   'kpi.windows10.foot': '{share} · Support nur mit ESU oder LTSC',
-  'kpi.unsupported': 'Nicht unterstützte Version',
   'kpi.unsupported.foot': '{share} · Supportende überschritten',
   'kpi.critical': 'Kritisches Update-Risiko',
   'kpi.critical.foot': '{share} · berechnet, ab {points} Punkten',
@@ -419,7 +418,6 @@ export const de = {
   // Device table and details
   'table.devices': 'Gerätetabelle, horizontal scrollbar',
   'table.serial': 'SN {serial}',
-  'table.supportEnded': 'Supportende',
   'table.supportEnded.hint': 'Der Support für diese Version und Edition ist beendet',
   'table.kbNote': 'Die KB-Nummer ist aus Build und Revision abgeleitet. Intune liefert kein vollständiges Inventar installierter Updates.',
   'pager.label': 'Seiten',
@@ -551,7 +549,6 @@ export const de = {
   'bios.catalogOutdated': 'Die BIOS-Daten von Lenovo sind veraltet (Stand {date}). Neuere BIOS-Versionen können fehlen.',
   'bios.catalogLoading': 'BIOS-Daten von Lenovo werden geladen …',
   'bios.catalogUnavailable': 'Die BIOS-Daten von Lenovo sind nicht verfügbar.',
-  'bios.status.hint': 'anklicken zum Filtern',
   'bios.status.label': 'Lenovo-Geräte nach BIOS-Status',
   'bios.catalogDate': 'Lenovo-BIOS-Daten: Stand {date}',
   'bios.catalogDateOutdated': 'Lenovo-BIOS-Daten: Stand {date} (veraltet)',

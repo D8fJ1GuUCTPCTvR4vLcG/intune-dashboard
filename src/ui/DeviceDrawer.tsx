@@ -154,7 +154,7 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
           [t('field.serialNumber'), device.serialNumber || '–'],
           [t('field.ownership'), ownershipLabel(i18n, device.ownership)],
           [t('field.compliance'), <StatusPill key="compliance" status={complianceStatus(i18n, device.compliance)} />],
-          [t('field.lastSync'), device.lastSync ? <span class={device.stale ? 'alarm' : ''}>{`${i18n.dateTime(device.lastSync)} (${i18n.relative(device.lastSync)})`}</span> : 'Nie'],
+          [t('field.lastSync'), device.lastSync ? <span class={device.stale ? 'alarm' : ''}>{`${i18n.dateTime(device.lastSync)} (${i18n.relative(device.lastSync)})`}</span> : t('value.never')],
           [t('field.intuneDeviceId'), device.id],
           ...(demo ? [] : [[t('details.management'), <ExternalLink key="intune" href={intuneUrl(device.id)}>{t('details.intuneLink')}</ExternalLink>] as [string, ComponentChildren]]),
         ]}

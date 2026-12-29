@@ -316,7 +316,7 @@ export function FilterBar({ more, optionsOf, state, update, results, onExport }:
       <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker={t('filter.allCompanies')} />
       <SearchBox value={state.q} update={update} results={results} />
       <button type="button" class="btn" aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
-        <Icon name="filter" /> Weitere Filter
+        <Icon name="filter" /> {t('filter.more')}
         {active > 0 && <span class="count-badge">{active}</span>}
       </button>
       <ShareButton />

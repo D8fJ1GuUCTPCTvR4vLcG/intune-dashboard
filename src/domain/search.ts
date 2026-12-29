@@ -1,9 +1,10 @@
 // Search syntax: words are combined with AND, "exact phrase", field:value and -exclude.
+import { inEveryLanguage } from '../i18n/languages';
 import { versionName } from './patch';
 import { UNKNOWN, type Device } from './types';
 
-/** Finds devices with a missing value. Both languages work in both languages, so a shared search keeps its result. */
-const UNKNOWN_WORDS = 'unbekannt unknown';
+/** Finds devices with a missing value. The words of all languages always work, so that a shared search keeps its result. */
+const UNKNOWN_WORDS = inEveryLanguage('value.unknown').join(' ').toLowerCase();
 const known = (value: string) => value || UNKNOWN_WORDS;
 
 const FIELDS = {
@@ -20,17 +21,9 @@ const FIELDS = {
 export type SearchField = keyof typeof FIELDS;
 const FIELD_NAMES = Object.keys(FIELDS) as SearchField[];
 
-/** German and English names that are accepted before the colon. */
+/** Names before the colon. Those of all languages are accepted, whatever language is active. */
 const ALIASES = new Map<string, SearchField>(
-  Object.entries({
-    name: ['name', 'device', 'gerät', 'geraet'],
-    user: ['user', 'upn', 'benutzer'],
-    company: ['company', 'firma'],
-    build: ['build', 'os', 'version'],
-    serial: ['serial', 'sn', 'seriennummer'],
-    kb: ['kb'],
-    model: ['model', 'modell', 'hersteller'],
-  }).flatMap(([field, names]) => names.map((name) => [name, field as SearchField] as const)),
+  FIELD_NAMES.flatMap((field) => inEveryLanguage(`searchField.${field}`).flatMap((names) => names.split(' ').map((name) => [name, field] as const))),
 );
 
 export interface SearchTerm {
