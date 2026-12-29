@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Icon } from './icons';
 
 const THEMES = ['auto', 'light', 'dark'] as const;
@@ -21,17 +21,18 @@ export function applyTheme(theme: Theme = readTheme()): void {
 
 export function ThemeButton() {
   const [theme, setTheme] = useState(readTheme);
-  useEffect(() => {
-    applyTheme(theme);
+  const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? 'auto';
+  const choose = () => {
+    setTheme(next);
+    applyTheme(next);
     try {
-      localStorage.setItem(THEME_KEY, theme);
+      localStorage.setItem(THEME_KEY, next);
     } catch {
       // The choice then only lasts for this visit.
     }
-  }, [theme]);
-  const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? 'auto';
+  };
   return (
-    <button type="button" class="btn icon" aria-label={`Design: ${THEME_LABELS[theme]}`} title={`Design: ${THEME_LABELS[theme]} (weiter zu ${THEME_LABELS[next]})`} onClick={() => setTheme(next)}>
+    <button type="button" class="btn icon" aria-label={`Design: ${THEME_LABELS[theme]}`} title={`Design: ${THEME_LABELS[theme]} (weiter zu ${THEME_LABELS[next]})`} onClick={choose}>
       <Icon name={theme} />
     </button>
   );
