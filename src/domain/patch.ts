@@ -1,5 +1,5 @@
 import { formatBuild, parseBuild } from './build';
-import type { Edition, OsFamily, PatchLevel, Release, ReleaseCatalog, SupportEnd, WindowsVersion } from './types';
+import type { Device, Edition, OsFamily, PatchLevel, Release, ReleaseCatalog, SupportEnd, WindowsVersion } from './types';
 
 export interface PatchState {
   osFamily: OsFamily;
@@ -21,6 +21,12 @@ export const monthIndex = (month: string): number => Number(month.slice(0, 4)) *
 
 /** Key of a version in filters, links and the stored history. */
 export const versionLabel = ({ product, version }: WindowsVersion): string => `${version} (${product})`;
+
+/** Name for display, for example "Windows 11 24H2". */
+export function versionName({ featureVersion, osFamily }: Pick<Device, 'featureVersion' | 'osFamily'>): string {
+  const match = /^(.+) \((.+)\)$/.exec(featureVersion);
+  return match ? `${match[2] ?? ''} ${match[1] ?? ''}` : `${osFamily} (Version unbekannt)`;
+}
 
 /** Windows 11 starts at build 22000. Windows 10 spans 10240 to 19045. */
 export function osFamilyOf(build: number | undefined): OsFamily {
