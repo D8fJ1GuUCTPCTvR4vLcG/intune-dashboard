@@ -247,9 +247,8 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 ## Test status
 
 - **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
-- **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36).
+- **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45).
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
-- **Not yet confirmed with a real tenant:** the BIOS view.
 
 ## Known limitations
 
