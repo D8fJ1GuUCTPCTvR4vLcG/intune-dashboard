@@ -1,11 +1,13 @@
 import type { AuthService } from '../auth/service';
 import type { Feature } from '../auth/scopes';
 import type { RawAlert } from '../domain/alerts';
+import type { BiosCatalog } from '../domain/bios';
 import type { Snapshot } from '../domain/snapshots';
 import type { RawDevice, ReleaseCatalog } from '../domain/types';
-import { fetchSkuNumbers } from '../graph/beta';
+import { fetchBiosVersion, fetchSkuNumbers } from '../graph/beta';
 import type { GraphOptions } from '../graph/client';
 import { fetchAlerts, fetchCompanies, fetchDevices, fetchTenantName } from '../graph/endpoints';
+import { loadBiosCatalog } from './biosCatalog';
 import { deleteSnapshots, loadSnapshots, saveSnapshot } from './history';
 import { loadReleaseCatalog } from './releases';
 
@@ -26,6 +28,10 @@ export interface DataSource {
   skus: (context: LoadContext) => Promise<Map<string, number>>;
   companies: (userIds: Set<string>, context: LoadContext) => Promise<Map<string, string>>;
   alerts: (context: LoadContext) => Promise<{ items: RawAlert[]; truncated: boolean }>;
+  /** Newest BIOS versions that Lenovo publishes. Only loaded when needed, like the installed versions. */
+  biosCatalog: (signal: AbortSignal) => Promise<BiosCatalog>;
+  /** Installed BIOS version of one device, or null if Intune does not know it. */
+  biosVersion: (deviceId: string, context: LoadContext) => Promise<string | null>;
   history: {
     load: () => Promise<Snapshot[]>;
     save: (snapshot: Snapshot) => Promise<void>;
@@ -50,6 +56,8 @@ export function createGraphSource(auth: AuthService, tenantId: string): DataSour
     skus: (context) => fetchSkuNumbers(options('core', context)),
     companies: (userIds, context) => fetchCompanies(userIds, options('company', context)),
     alerts: (context) => fetchAlerts(options('alerts', context)),
+    biosCatalog: loadBiosCatalog,
+    biosVersion: (deviceId, context) => fetchBiosVersion(deviceId, options('core', context)),
     history: {
       load: () => loadSnapshots(tenantId),
       save: saveSnapshot,

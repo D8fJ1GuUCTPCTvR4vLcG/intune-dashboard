@@ -8,5 +8,5 @@ export async function loadReleaseCatalog(signal: AbortSignal): Promise<ReleaseCa
   return (await response.json()) as ReleaseCatalog;
 }
 
-export const isOutdated = (catalog: ReleaseCatalog, now: Date): boolean =>
+export const isOutdated = (catalog: { generatedAt: string }, now: Date): boolean =>
   now.getTime() - Date.parse(catalog.generatedAt) > RELEASE_DATA_MAX_AGE_DAYS * 86_400_000;

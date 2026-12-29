@@ -7,6 +7,7 @@ import { toDevice } from '../domain/devices';
 import { createPatchEvaluator } from '../domain/patch';
 import { aggregate, localDay, type Snapshot } from '../domain/snapshots';
 import type { RawDevice, ReleaseCatalog } from '../domain/types';
+import { createDemoBiosReader, demoBiosCatalog, demoLenovo, isDemoLenovo } from './bios';
 
 const DAY = 86_400_000;
 const HISTORY_DAYS = 60;
@@ -116,6 +117,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
         userPrincipalName: hasUser ? `${first}.${last}@demo.example`.toLowerCase() : null,
         manufacturer,
         model: pick(models),
+        ...(isDemoLenovo(index) ? demoLenovo(index) : {}),
         serialNumber: `DEMO${String(Math.floor(next() * 1e7)).padStart(7, '0')}`,
         managedDeviceOwnerType: next() < 0.93 ? 'company' : 'personal',
         operatingSystem: 'Windows',
@@ -149,6 +151,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     return catalog;
   };
   let cleared = false;
+  const readBios = createDemoBiosReader();
 
   return {
     tenantId: TENANT,
@@ -163,6 +166,8 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     skus: () => Promise.resolve(skus),
     companies: () => Promise.resolve(companies),
     alerts: () => Promise.resolve({ items: alerts, truncated: false }),
+    biosCatalog: () => Promise.resolve(demoBiosCatalog(now)),
+    biosVersion: (deviceId, { signal }) => readBios(deviceId, signal),
     history: {
       load: async () => {
         if (cleared) return [];
