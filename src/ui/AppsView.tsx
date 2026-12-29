@@ -1,17 +1,17 @@
-import { Fragment } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useCallback, useMemo, useState } from 'preact/hooks';
 import type { AppsData } from '../data/useApps';
-import { appKpis, groupTenantApps, type App, type AppKpis, type AppVersion } from '../domain/apps';
+import { appKpis, groupDeviceApps, groupTenantApps, type App, type AppKpis, type AppVersion } from '../domain/apps';
 import { filterApps, newestShare, publisherOptions, sortApps } from '../domain/appsView';
 import { parseWords } from '../domain/search';
 import type { Device } from '../domain/types';
-import { filtersApps, paginate, type AppSortKey, type ViewState } from '../domain/view';
+import { filtersApps, isFiltered, paginate, type AppSortKey, type FilterKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { Card, Empty, Highlight, ProblemMessage, type ProblemHandlers } from './components';
-import { Chips, MultiSelect, SearchBox, ShareButton, type OptionsOf, type Update } from './FilterBar';
+import { Chips, CompanyPicker, MoreFilters, MultiSelect, SearchBox, ShareButton, type OptionsOf, type Update } from './FilterBar';
 import { Icon } from './icons';
 import { Tile } from './Kpis';
-import { orNotSpecified } from './labels';
+import { orNotSpecified, orUnknown } from './labels';
 import { Pager, SortHeader, type SortColumn } from './table';
 import { VersionDialog } from './VersionDialog';
 
@@ -57,15 +57,16 @@ function AppsFilterBar({ apps, results, state, update }: AppsFilterBarProps) {
   );
 }
 
-function Tiles({ kpis, state, update }: { kpis: AppKpis; state: ViewState; update: Update }) {
+function Tiles({ kpis, preliminary, state, update }: { kpis: AppKpis; preliminary: boolean; state: ViewState; update: Update }) {
   const i18n = useI18n();
   const { t } = i18n;
+  const mark = (text: string) => (preliminary ? t('bios.kpi.partial', { text }) : text);
   return (
     <div class="grid-kpi four" role="group" aria-label={t('apps.kpi.label')}>
-      <Tile label={t('apps.kpi.apps')} value={i18n.number(kpis.apps)} foot={t('apps.kpi.apps.foot')} />
-      <Tile label={t('apps.kpi.versions')} value={i18n.number(kpis.versions)} foot={t('apps.kpi.versions.foot', { count: kpis.withoutVersion })} />
-      <Tile label={t('apps.kpi.several')} value={i18n.number(kpis.several)} foot={t('apps.kpi.several.foot', { share: i18n.share(kpis.several, kpis.apps) })} pressed={state.several} onClick={() => update({ several: !state.several })} />
-      <Tile label={t('apps.kpi.publishers')} value={i18n.number(kpis.publishers)} foot={t('apps.kpi.publishers.foot', { count: kpis.withoutPublisher })} />
+      <Tile label={t('apps.kpi.apps')} value={i18n.number(kpis.apps)} foot={mark(t('apps.kpi.apps.foot'))} />
+      <Tile label={t('apps.kpi.versions')} value={i18n.number(kpis.versions)} foot={mark(t('apps.kpi.versions.foot', { count: kpis.withoutVersion }))} />
+      <Tile label={t('apps.kpi.several')} value={i18n.number(kpis.several)} foot={mark(t('apps.kpi.several.foot', { share: i18n.share(kpis.several, kpis.apps) }))} pressed={state.several} onClick={() => update({ several: !state.several })} />
+      <Tile label={t('apps.kpi.publishers')} value={i18n.number(kpis.publishers)} foot={mark(t('apps.kpi.publishers.foot', { count: kpis.withoutPublisher }))} />
     </div>
   );
 }
@@ -114,12 +115,13 @@ const COLUMNS: SortColumn<AppSortKey>[] = [
 
 interface AppTableProps {
   apps: App[];
+  preliminary: boolean;
   state: ViewState;
   update: Update;
   onOpen: (app: App, version: AppVersion) => void;
 }
 
-function AppTable({ apps, state, update, onOpen }: AppTableProps) {
+function AppTable({ apps, preliminary, state, update, onOpen }: AppTableProps) {
   const i18n = useI18n();
   const { t, compare } = i18n;
   const { sort, descending } = state;
@@ -128,7 +130,7 @@ function AppTable({ apps, state, update, onOpen }: AppTableProps) {
   const page = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseWords(state.app), [state.app]);
   return (
-    <Card title={t('apps.kpi.apps')} sub={<span role="status">{t('apps.hits', { count: apps.length })}</span>} id="apps">
+    <Card title={t('apps.kpi.apps')} sub={<><span role="status">{t('apps.hits', { count: apps.length })}</span>{preliminary && <> · {t('apps.preliminary')}</>}</>} id="apps">
       {apps.length === 0 ? (
         <Empty>{t('apps.noMatch')}</Empty>
       ) : (
@@ -182,7 +184,10 @@ function AppTable({ apps, state, update, onOpen }: AppTableProps) {
                             </span>
                           )}
                         </td>
-                        <td class="num">{i18n.number(app.installations)}</td>
+                        <td class="num">
+                          {i18n.number(app.installations)}
+                          {app.devices !== null && <div class="sub">{t('devices.count', { count: app.devices })}</div>}
+                        </td>
                       </tr>
                       {open && (
                         <tr class="detail" id={`app-${index}`}>
@@ -208,8 +213,84 @@ function AppTable({ apps, state, update, onOpen }: AppTableProps) {
   );
 }
 
+const DEVICES_SHOWN = 100;
+
+/** Devices that are missing in the figures or add nothing to them. */
+function DeviceList({ summary, devices, onSelect, children }: { summary: string; devices: Device[]; onSelect: (device: Device) => void; children?: ComponentChildren }) {
+  const i18n = useI18n();
+  return (
+    <details class="banner">
+      <summary>{summary}</summary>
+      <ul class="row">
+        {devices.slice(0, DEVICES_SHOWN).map((device) => (
+          <li key={device.id}>
+            <button type="button" class="linkbtn" onClick={() => onSelect(device)}>
+              {orUnknown(i18n, device.name)}
+            </button>
+          </li>
+        ))}
+        {devices.length > DEVICES_SHOWN && <li>{i18n.t('apps.moreDevices', { count: devices.length - DEVICES_SHOWN })}</li>}
+      </ul>
+      {children}
+    </details>
+  );
+}
+
+interface ScopeProps {
+  data: AppsData;
+  all: Device[] | null;
+  devices: Device[];
+  /** Selected devices without an answer. */
+  missing: number;
+  moreFilters: readonly FilterKey[];
+  optionsOf: OptionsOf;
+  state: ViewState;
+  update: Update;
+}
+
+/** States what the figures cover and lets the user change it. The device filters only choose the devices to evaluate. */
+function Scope({ data, all, devices, missing, moreFilters, optionsOf, state, update }: ScopeProps) {
+  const { t, rich } = useI18n();
+  const { mode, evaluating } = data;
+  const count = devices.length;
+  const canEvaluate = count > 0 && !evaluating && (mode === 'tenant' || missing > 0);
+  return (
+    <section class="card scope" aria-label={t('apps.scope.label')}>
+      <div class="row">
+        <p role="status">{mode === 'tenant' ? rich('apps.scope.tenant') : rich('apps.scope.selection', { count })}</p>
+        <span class="spacer" />
+        {mode === 'selection' && (
+          <button type="button" class="btn" onClick={data.showTenant}>
+            {t('apps.scope.showTenant')}
+          </button>
+        )}
+      </div>
+      {all ? (
+        <div class="row">
+          <CompanyPicker optionsOf={optionsOf} state={state} update={update} />
+          <MoreFilters more={moreFilters} optionsOf={optionsOf} state={state} update={update} />
+          <span class="small muted">{count > 0 ? t('apps.selection', { count }) : t('apps.selection.none')}</span>
+          {canEvaluate && (
+            <button type="button" class="btn primary" onClick={data.evaluate}>
+              {t('apps.evaluate', { count: mode === 'tenant' ? count : missing })}
+            </button>
+          )}
+          {isFiltered(state) && <Chips of="devices" state={state} update={update} />}
+        </div>
+      ) : (
+        <p class="small muted">{t('app.devicesLoading')}</p>
+      )}
+      {canEvaluate && <p class="note">{t('apps.evaluate.hint')}</p>}
+    </section>
+  );
+}
+
 interface AppsViewProps {
   apps: AppsData;
+  /** Devices that match the device filters. */
+  devices: Device[];
+  moreFilters: readonly FilterKey[];
+  optionsOf: OptionsOf;
   /** Loaded devices, or null as long as there are none. */
   all: Device[] | null;
   state: ViewState;
@@ -220,26 +301,46 @@ interface AppsViewProps {
 
 const NO_APPS: App[] = [];
 
-export function AppsView({ apps: data, all, state, update, handlers, onSelect }: AppsViewProps) {
+export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, state, update, handlers, onSelect }: AppsViewProps) {
   const { t, rich } = useI18n();
-  const { tenant } = data;
-  const [opened, setOpened] = useState<{ app: App; version: AppVersion } | null>(null);
+  const { tenant, mode } = data;
+  const { results, problem } = data.devices;
+  const onTenant = mode === 'tenant';
+  const [opened, setOpened] = useState<{ app: string; version: string } | null>(null);
   const grouped = useMemo(() => tenant.data && groupTenantApps(tenant.data), [tenant.data]);
-  const apps = grouped?.apps ?? NO_APPS;
+  const evaluation = useMemo(() => {
+    if (onTenant) return null;
+    const read = devices.flatMap((device) => {
+      const result = results.get(device.id);
+      return result === undefined ? [] : [{ device, result }];
+    });
+    return {
+      apps: groupDeviceApps(read.flatMap(({ device, result }) => (result === 'failed' ? [] : [[device.id, result] as const]))),
+      missing: devices.length - read.length,
+      failed: read.filter(({ result }) => result === 'failed').map(({ device }) => device),
+      empty: read.filter(({ result }) => result.length === 0).map(({ device }) => device),
+    };
+  }, [onTenant, devices, results]);
+  const apps = (evaluation ?? grouped)?.apps ?? NO_APPS;
+  const missing = evaluation?.missing ?? 0;
+  const progress = { checked: devices.length - missing, count: devices.length };
+  const throttledSeconds = onTenant ? data.throttledSeconds : data.evaluating ? data.devices.throttledSeconds : null;
+  const openedApp = opened && apps.find((app) => app.key === opened.app);
+  const openedVersion = openedApp?.versions.find((item) => item.version === opened?.version);
   const { publisher, app: query, several } = state;
   // The tile for apps with several versions ignores its own filter, so that its figure stays visible.
   const kpis = useMemo(() => appKpis(filterApps(apps, { publisher, app: query, several: false })), [apps, publisher, query]);
   const items = useMemo(() => filterApps(apps, { publisher, app: query, several }), [apps, publisher, query, several]);
   return (
     <>
-      {grouped && <AppsFilterBar apps={apps} results={items.length} state={state} update={update} />}
-      <p class="banner scope">{rich('apps.scope.tenant')}</p>
-      {data.throttledSeconds !== null && (
+      {(evaluation ?? grouped) && <AppsFilterBar apps={apps} results={items.length} state={state} update={update} />}
+      <Scope data={data} all={all} devices={devices} missing={missing} moreFilters={moreFilters} optionsOf={optionsOf} state={state} update={update} />
+      {throttledSeconds !== null && (
         <div class="banner" role="status">
-          {t('app.throttled', { count: data.throttledSeconds })}
+          {t('app.throttled', { count: throttledSeconds })}
         </div>
       )}
-      {tenant.loading && !data.cancelled && (
+      {onTenant && tenant.loading && !data.cancelled && (
         <div class="banner row" role="status">
           <span>{data.received > 0 ? t('apps.loaded', { count: data.received }) : t('apps.loading')}</span>
           <button type="button" class="btn" onClick={data.cancel}>
@@ -247,7 +348,7 @@ export function AppsView({ apps: data, all, state, update, handlers, onSelect }:
           </button>
         </div>
       )}
-      {!grouped && data.cancelled && (
+      {onTenant && !grouped && data.cancelled && (
         <div class="banner row" role="status">
           <span>{t('apps.cancelled')}</span>
           <button type="button" class="btn" onClick={data.load}>
@@ -255,29 +356,68 @@ export function AppsView({ apps: data, all, state, update, handlers, onSelect }:
           </button>
         </div>
       )}
-      {tenant.problem && (
+      {onTenant && tenant.problem && (
         <Card title={t('apps.failed')}>
           <ProblemMessage problem={tenant.problem} handlers={{ ...handlers, retry: data.load }} />
         </Card>
       )}
-      {grouped && grouped.unknownPlatform > 0 && (
+      {onTenant && grouped && grouped.unknownPlatform > 0 && (
         <div class="banner" role="status">
           {t('apps.unknownPlatform', { count: grouped.unknownPlatform })}
         </div>
       )}
-      {grouped && apps.length === 0 && (
+      {evaluation && (
+        <>
+          {data.evaluating ? (
+            <div class="banner progress">
+              <div class="row">
+                <span>{rich('apps.progress.banner', progress)}</span>
+                <span class="spacer" />
+                <button type="button" class="btn" onClick={data.stop}>
+                  {t('action.cancel')}
+                </button>
+              </div>
+              <progress max={progress.count} value={progress.checked} aria-label={t('apps.progress.label')} aria-valuetext={t('apps.progress.text', progress)} />
+            </div>
+          ) : missing > 0 ? (
+            <div class="banner" role="status">
+              {t('apps.missing', { count: missing })}
+            </div>
+          ) : (
+            <p class="sr-only" role="status">
+              {t('apps.progress.done')}
+            </p>
+          )}
+          {problem && (
+            <Card title={t('apps.failed')}>
+              <ProblemMessage problem={problem} handlers={{ ...handlers, retry: data.devices.retry }} />
+            </Card>
+          )}
+          {evaluation.failed.length > 0 && (
+            <DeviceList summary={t('apps.someFailed', { count: evaluation.failed.length })} devices={evaluation.failed} onSelect={onSelect}>
+              {!data.evaluating && !problem && (
+                <button type="button" class="btn" onClick={data.devices.retry}>
+                  {t('action.retry')}
+                </button>
+              )}
+            </DeviceList>
+          )}
+          {evaluation.empty.length > 0 && <DeviceList summary={t('apps.someEmpty', { count: evaluation.empty.length })} devices={evaluation.empty} onSelect={onSelect} />}
+        </>
+      )}
+      {(evaluation ? progress.checked > evaluation.failed.length : grouped) && apps.length === 0 && (
         <Card title={t('apps.kpi.apps')}>
-          <Empty>{t('apps.none')}</Empty>
+          <Empty>{t(evaluation ? 'apps.selection.noApps' : 'apps.none')}</Empty>
           <AppsNote />
         </Card>
       )}
       {apps.length > 0 && (
         <>
-          <Tiles kpis={kpis} state={state} update={update} />
-          <AppTable apps={items} state={state} update={update} onOpen={(app, version) => setOpened({ app, version })} />
+          <Tiles kpis={kpis} preliminary={missing > 0} state={state} update={update} />
+          <AppTable apps={items} preliminary={missing > 0} state={state} update={update} onOpen={(app, version) => setOpened({ app: app.key, version: version.version })} />
         </>
       )}
-      {opened && <VersionDialog {...opened} readDevices={data.readDevices} all={all} handlers={handlers} onSelect={onSelect} onClose={() => setOpened(null)} />}
+      {openedApp && openedVersion && <VersionDialog app={openedApp} version={openedVersion} evaluated={!onTenant} readDevices={data.readDevices} all={all} handlers={handlers} onSelect={onSelect} onClose={() => setOpened(null)} />}
     </>
   );
 }

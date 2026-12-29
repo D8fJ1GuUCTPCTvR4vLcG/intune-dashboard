@@ -75,7 +75,8 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const bios = useBios(source, lenovoIds, onBios && !data.devices.loading, selected && isLenovo(selected) ? selected.id : null);
   const { readings } = bios;
   const onApps = view === 'apps';
-  const apps = useApps(source, onApps && !data.waitingForConsent, selected && appsOpen ? selected.id : null);
+  const selection = useMemo(() => devices.map((device) => device.id), [devices]);
+  const apps = useApps(source, onApps && !data.waitingForConsent, selection, selected && appsOpen ? selected.id : null);
   const biosCatalog = bios.catalog.data;
   const biosAll = useMemo(() => (onBios ? lenovo.map((device) => assessBios(device, readings.get(device.id), biosCatalog)) : []), [onBios, lenovo, readings, biosCatalog]);
   const biosItems = useMemo(() => filterBios(biosAll, filters), [biosAll, filters]);
@@ -189,7 +190,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           {all && all.length > 0 && onBios && (
             <BiosView bios={bios} all={biosAll} items={biosItems} filters={filters} state={state} update={update} handlers={{ ...handlers('core'), retry: bios.retry }} onSelect={setSelected} />
           )}
-          {onApps && <AppsView apps={apps} all={all} state={state} update={update} handlers={handlers('core')} onSelect={setSelected} />}
+          {onApps && <AppsView apps={apps} all={all} devices={devices} moreFilters={MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} handlers={handlers('core')} onSelect={setSelected} />}
           {view === 'alerts' && (
             <SecurityView data={data} devices={devices} threatDevices={filterDevices(all ?? [], { ...state, threat: [] })} state={state} update={update} handlers={handlers} onSelect={setSelected} />
           )}

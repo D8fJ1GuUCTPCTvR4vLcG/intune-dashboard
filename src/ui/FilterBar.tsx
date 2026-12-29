@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { APP_KEYS, BIOS_KEYS, isFiltered, LIST_KEYS, noAppFilters, noFilters, type FilterKey, type ViewState } from '../domain/view';
+import { APP_KEYS, BIOS_KEYS, isFiltered, LIST_KEYS, noAppFilters, noDeviceFilters, type FilterKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
 import { usePopup } from './components';
@@ -309,7 +309,7 @@ export function Chips({ of, state, update }: { of: 'devices' | 'apps'; state: Vi
         <button
           type="button"
           class="linkbtn"
-          onClick={() => update(of === 'apps' ? noAppFilters() : noFilters())}
+          onClick={() => update(of === 'apps' ? noAppFilters() : noDeviceFilters())}
         >
           {t('filter.reset')}
         </button>
@@ -318,23 +318,48 @@ export function Chips({ of, state, update }: { of: 'devices' | 'apps'; state: Vi
   );
 }
 
-interface FilterBarProps {
+interface FiltersProps {
   /** Filters behind the button "More filters". */
   more: readonly FilterKey[];
   optionsOf: OptionsOf;
   state: ViewState;
   update: Update;
+}
+
+export const CompanyPicker = ({ optionsOf, state, update }: Omit<FiltersProps, 'more'>) => {
+  const { t } = useI18n();
+  return <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker={t('filter.allCompanies')} />;
+};
+
+export function MoreFilters({ more, optionsOf, state, update }: FiltersProps) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const active = more.reduce((sum, key) => sum + state[key].length, 0);
+  return (
+    <>
+      <button type="button" class="btn" aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
+        <Icon name="filter" /> {t('filter.more')}
+        {active > 0 && <span class="count-badge">{active}</span>}
+      </button>
+      <div id="more-filters" class="more" hidden={!open}>
+        {more.map((key) => (
+          <MultiSelect key={key} name={key} optionsOf={optionsOf} state={state} update={update} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+interface FilterBarProps extends FiltersProps {
   results: number;
   onExport: (format: ExportFormat) => void;
 }
 
 export function FilterBar({ more, optionsOf, state, update, results, onExport }: FilterBarProps) {
   const { t, rich } = useI18n();
-  const [open, setOpen] = useState(false);
-  const active = more.reduce((sum, key) => sum + state[key].length, 0);
   return (
     <div class="filterbar" role="search" aria-label={t('filter.label')}>
-      <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker={t('filter.allCompanies')} />
+      <CompanyPicker optionsOf={optionsOf} state={state} update={update} />
       <SearchBox
         value={state.q}
         results={results}
@@ -343,17 +368,9 @@ export function FilterBar({ more, optionsOf, state, update, results, onExport }:
         help={[rich('search.help.words'), rich('search.help.fields'), rich('search.help.phrase')]}
         onSearch={(q) => update({ q })}
       />
-      <button type="button" class="btn" aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
-        <Icon name="filter" /> {t('filter.more')}
-        {active > 0 && <span class="count-badge">{active}</span>}
-      </button>
+      <MoreFilters more={more} optionsOf={optionsOf} state={state} update={update} />
       <ShareButton />
       <ExportMenu text={t('exportMenu.selection', { count: results })} disabled={results === 0} onExport={onExport} />
-      <div id="more-filters" class="more" hidden={!open}>
-        {more.map((key) => (
-          <MultiSelect key={key} name={key} optionsOf={optionsOf} state={state} update={update} />
-        ))}
-      </div>
       {isFiltered(state) && <Chips of="devices" state={state} update={update} />}
     </div>
   );

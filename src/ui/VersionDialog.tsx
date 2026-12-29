@@ -101,6 +101,8 @@ function DeviceRows({ rows, onSelect }: { rows: Row[]; onSelect: (device: Device
 interface VersionDialogProps {
   app: App;
   version: AppVersion;
+  /** Whether the version comes from the evaluated devices. They are known without a request. */
+  evaluated: boolean;
   readDevices: AppsData['readDevices'];
   /** Loaded devices, or null as long as there are none. */
   all: Device[] | null;
@@ -110,14 +112,15 @@ interface VersionDialogProps {
 }
 
 /** Devices with one version of an app. */
-export function VersionDialog({ app, version, readDevices, all, handlers, onSelect, onClose }: VersionDialogProps) {
+export function VersionDialog({ app, version, evaluated, readDevices, all, handlers, onSelect, onClose }: VersionDialogProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [devices, setDevices] = useState<Loadable<VersionDevice[]>>({ loading: true, data: null, problem: null });
   const [throttledSeconds, setThrottled] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const { entryIds } = version;
+  const { entryIds, deviceIds } = version;
   useEffect(() => {
+    if (evaluated) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     setDevices({ loading: true, data: null, problem: null });
@@ -128,20 +131,21 @@ export function VersionDialog({ app, version, readDevices, all, handlers, onSele
       )
       .finally(() => !signal.aborted && setThrottled(null));
     return () => controller.abort();
-  }, [readDevices, entryIds, attempt]);
+  }, [evaluated, readDevices, entryIds, attempt]);
 
   const rows = useMemo(() => {
     const known = new Map(all?.map((device) => [device.id, device]));
-    return devices.data?.map(({ id, deviceName }): Row => {
+    const found = evaluated ? deviceIds.map((id): VersionDevice => ({ id })) : devices.data;
+    return found?.map(({ id, deviceName }): Row => {
       const device = known.get(id) ?? null;
       return { id, name: device?.name ?? deviceName ?? '', device };
     });
-  }, [devices.data, all]);
+  }, [evaluated, deviceIds, devices.data, all]);
   const listed = rows?.filter((row) => row.device).length ?? 0;
   return (
     <Dialog kind="modal" title={t('apps.versionTitle', { app: orNotSpecified(i18n, app.name), version: orNotSpecified(i18n, version.version) })} onClose={onClose}>
-      <p class="note">{t('apps.devices.tenant')}</p>
-      {devices.loading && (
+      <p class="note">{t(evaluated ? 'apps.devices.selection' : 'apps.devices.tenant')}</p>
+      {!rows && devices.loading && (
         <p class="empty" role="status">
           {throttledSeconds === null ? t('app.devicesLoading') : t('app.throttled', { count: throttledSeconds })}
         </p>
@@ -149,7 +153,7 @@ export function VersionDialog({ app, version, readDevices, all, handlers, onSele
       {devices.problem && <ProblemMessage problem={devices.problem} handlers={{ ...handlers, retry: () => setAttempt(attempt + 1) }} />}
       {rows && (
         <>
-          <dl class="counts">
+          {!evaluated && <dl class="counts">
             <div>
               <dt>{t('apps.devices.reported')}</dt>
               <dd class="num">{i18n.number(version.installations)}</dd>
@@ -162,8 +166,8 @@ export function VersionDialog({ app, version, readDevices, all, handlers, onSele
               <dt>{t('apps.devices.listed')}</dt>
               <dd class="num">{i18n.number(listed)}</dd>
             </div>
-          </dl>
-          {(rows.length !== version.installations || listed !== rows.length) && <p class="note">{t('apps.devices.differ')}</p>}
+          </dl>}
+          {!evaluated && (rows.length !== version.installations || listed !== rows.length) && <p class="note">{t('apps.devices.differ')}</p>}
           {rows.length === 0 ? <Empty>{t('apps.devices.none')}</Empty> : <DeviceRows rows={rows} onSelect={onSelect} />}
         </>
       )}
