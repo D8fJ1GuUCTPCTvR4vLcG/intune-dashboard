@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { CompanyFigures, Kpis } from '../domain/kpis';
 import { monthIndex } from '../domain/patch';
 import type { TrendDay } from '../domain/trend';
@@ -12,10 +12,14 @@ import { formatDate, formatMonth, formatNumber, formatPercent, monthLabel, PATCH
 function useWidth(initial: number) {
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(initial);
-  useEffect(() => {
-    if (!root.current) return undefined;
-    const observer = new ResizeObserver(([entry]) => entry && setWidth(Math.max(200, Math.round(entry.contentRect.width))));
-    observer.observe(root.current);
+  // Measured before the first paint, so that a chart is never drawn wider than its card.
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return undefined;
+    const measure = () => setWidth(Math.max(200, Math.round(element.clientWidth)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
     return () => observer.disconnect();
   }, []);
   return { root, width };
