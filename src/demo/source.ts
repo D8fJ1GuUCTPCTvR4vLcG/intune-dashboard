@@ -77,7 +77,9 @@ interface DemoDevice {
 function osVersionOn(device: DemoDevice, catalog: ReleaseCatalog, day: number): string {
   const limit = localDay(new Date(day - device.lagDays * DAY));
   const releases = catalog.versions.find((version) => version.build === device.build)?.releases ?? [];
-  const installed = releases.find((item) => !item.hotpatch && item.type !== 'D' && item.type !== 'C' && item.date <= limit);
+  const required = releases.filter((item) => !item.hotpatch && item.type !== 'D' && item.type !== 'C');
+  // A version that is younger than the lag starts with its first release.
+  const installed = required.find((item) => item.date <= limit) ?? required.at(-1);
   return `10.0.${device.build}.${installed?.revision ?? 1}`;
 }
 
