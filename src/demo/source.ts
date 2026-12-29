@@ -12,7 +12,18 @@ const DAY = 86_400_000;
 const HISTORY_DAYS = 60;
 const TENANT = 'demo';
 
-const COMPANIES = ['Contoso GmbH', 'Fabrikam AG', 'Northwind KG', 'Adventure Works SE'];
+/** Company, prefix of its device names, and relative size. */
+const COMPANIES: [string, string, number][] = [
+  ['Contoso GmbH', 'CON', 24],
+  ['Contoso Retail', 'CRT', 9],
+  ['Fabrikam AG', 'FAB', 21],
+  ['Fabrikam Services GmbH', 'FSV', 6],
+  ['Northwind Handels KG', 'NWT', 16],
+  ['Northwind Klinik', 'NWK', 7],
+  ['Adventure Works SE', 'ADV', 10],
+  ['Tailspin Spielwaren', 'TSP', 7],
+];
+const SITES = ['BER', 'HAM', 'MUC', 'KOE', 'FRA', 'LEJ'];
 const MODELS: [string, string[]][] = [
   ['Contoso Devices', ['Notebook 14', 'Notebook 16', 'Desktop Mini']],
   ['Fabrikam Hardware', ['ProBook X', 'Workstation Z']],
@@ -20,9 +31,29 @@ const MODELS: [string, string[]][] = [
 ];
 const FIRST = ['Anna', 'Ben', 'Clara', 'David', 'Emma', 'Felix', 'Greta', 'Hannes', 'Ida', 'Jonas'];
 const LAST = ['Muster', 'Beispiel', 'Demo', 'Probe', 'Test', 'Vorlage'];
-const BUILDS = [26200, 26200, 26200, 26100, 26100, 26100, 26300, 22631, 19045];
-const COMPLIANCE = ['compliant', 'compliant', 'compliant', 'compliant', 'noncompliant', 'inGracePeriod', 'unknown'];
-const THREATS = ['secured', 'secured', 'secured', 'secured', 'secured', 'lowSeverity', 'mediumSeverity', 'highSeverity', 'activated'];
+/** Build and relative frequency. The first one stands for an Insider build without release data. */
+const BUILDS: [number, number][] = [
+  [29999, 1],
+  [28000, 2],
+  [26300, 9],
+  [26200, 30],
+  [26100, 32],
+  [22631, 8],
+  [22621, 4],
+  [22000, 1],
+  [19045, 14],
+  [19044, 2],
+  [19042, 1],
+];
+/** Days until a device installs an update: from, to and relative frequency. */
+const LAGS: [number, number, number][] = [
+  [0, 16, 60],
+  [22, 48, 18],
+  [50, 76, 7],
+  [77, 330, 15],
+];
+const COMPLIANCE = ['compliant', 'compliant', 'compliant', 'compliant', 'compliant', 'compliant', 'noncompliant', 'inGracePeriod', 'unknown'];
+const THREATS = ['secured', 'secured', 'secured', 'secured', 'secured', 'secured', 'lowSeverity', 'mediumSeverity', 'highSeverity', 'activated'];
 const ALERTS = ['Verdächtiger PowerShell-Aufruf', 'Schadsoftware blockiert', 'Ungewöhnliche Anmeldung', 'Verdächtige Datei erkannt'];
 
 /** Small deterministic generator (mulberry32), so that the demo looks the same on every visit. */
@@ -53,31 +84,43 @@ function osVersionOn(device: DemoDevice, catalog: ReleaseCatalog, day: number): 
 export function createDemoSource(count: number, now = Date.now()): DataSource {
   const next = random(42);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
+  const weighted = <T extends readonly [...unknown[], number]>(items: readonly T[]): T => {
+    const weight = (item: T) => item.at(-1) as number;
+    let rest = next() * items.reduce((sum, item) => sum + weight(item), 0);
+    return items.find((item) => (rest -= weight(item)) < 0) ?? (items[0] as T);
+  };
   const companies = new Map<string, string>();
   const devices = Array.from({ length: count }, (_, index): DemoDevice => {
     const id = `demo-${index}`;
+    const [company, prefix] = weighted(COMPANIES);
     const [manufacturer, models] = pick(MODELS);
     const first = pick(FIRST);
     const last = pick(LAST);
-    if (next() < 0.92) companies.set(id, pick(COMPANIES));
+    const hasUser = next() < 0.95;
+    if (hasUser && next() < 0.97) companies.set(id, company);
+    const [from, to] = weighted(LAGS);
+    const syncAge = next();
+    const daysSinceSync = syncAge < 0.92 ? next() * 6 : 15 + next() * 60;
     return {
-      build: pick(BUILDS),
-      lagDays: next() < 0.75 ? Math.floor(next() * 14) : Math.floor(next() * 150),
-      sku: next() < 0.8 ? 4 : 48,
+      build: weighted(BUILDS)[0],
+      lagDays: from + Math.floor(next() * (to - from)),
+      sku: next() < 0.2 ? 48 : 4,
       raw: {
         id,
         azureADDeviceId: id,
-        userId: id,
-        deviceName: `DEMO-${String(index + 1).padStart(4, '0')}`,
-        userDisplayName: `${first} ${last}`,
-        userPrincipalName: `${first}.${last}@demo.example`.toLowerCase(),
+        userId: hasUser ? id : null,
+        deviceName: `${prefix}-${pick(SITES)}-${1000 + index}`,
+        userDisplayName: hasUser ? `${first} ${last}` : null,
+        userPrincipalName: hasUser ? `${first}.${last}@demo.example`.toLowerCase() : null,
         manufacturer,
         model: pick(models),
+        serialNumber: `DEMO${String(Math.floor(next() * 1e7)).padStart(7, '0')}`,
+        managedDeviceOwnerType: next() < 0.93 ? 'company' : 'personal',
         operatingSystem: 'Windows',
         complianceState: pick(COMPLIANCE),
         partnerReportedThreatState: pick(THREATS),
-        deviceCategoryDisplayName: next() < 0.5 ? 'Außendienst (Demo)' : 'Unknown',
-        lastSyncDateTime: new Date(now - next() * 10 * DAY).toISOString(),
+        deviceCategoryDisplayName: hasUser ? 'Unknown' : 'Empfang (Demo)',
+        lastSyncDateTime: syncAge > 0.995 ? '0001-01-01T00:00:00Z' : new Date(now - daysSinceSync * DAY).toISOString(),
       },
     };
   });
@@ -125,8 +168,12 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
         return Array.from({ length: HISTORY_DAYS }, (_, index): Snapshot => {
           const time = now - (HISTORY_DAYS - 1 - index) * DAY;
           const date = localDay(new Date(time));
-          const context = { evaluate: createPatchEvaluator(releases, date), releasesKnown: true, companies, skus, now };
-          const rows = devices.map((device) => toDevice({ ...device.raw, osVersion: osVersionOn(device, releases, time) }, context));
+          const context = { evaluate: createPatchEvaluator(releases, date), releasesKnown: true, companies, skus, now: time };
+          // Every device keeps its sync age, so that the share of stale devices stays plausible.
+          const shift = (sync: string | null | undefined) => (sync ? new Date(Math.max(0, Date.parse(sync) - (now - time))).toISOString() : null);
+          const rows = devices.map((device) =>
+            toDevice({ ...device.raw, osVersion: osVersionOn(device, releases, time), lastSyncDateTime: shift(device.raw.lastSyncDateTime) }, context),
+          );
           return { tenantId: TENANT, date, rows: aggregate(rows) };
         });
       },
