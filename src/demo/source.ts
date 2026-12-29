@@ -125,11 +125,8 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
         return Array.from({ length: HISTORY_DAYS }, (_, index): Snapshot => {
           const time = now - (HISTORY_DAYS - 1 - index) * DAY;
           const date = localDay(new Date(time));
-          const versions = releases.versions.map((version) => ({ ...version, releases: version.releases.filter((item) => item.date <= date) }));
-          const evaluate = createPatchEvaluator({ ...releases, versions }, date);
-          const rows = devices.map((device) =>
-            toDevice({ ...device.raw, osVersion: osVersionOn(device, releases, time) }, evaluate, companies, skus),
-          );
+          const context = { evaluate: createPatchEvaluator(releases, date), companies, skus, now };
+          const rows = devices.map((device) => toDevice({ ...device.raw, osVersion: osVersionOn(device, releases, time) }, context));
           return { tenantId: TENANT, date, rows: aggregate(rows) };
         });
       },

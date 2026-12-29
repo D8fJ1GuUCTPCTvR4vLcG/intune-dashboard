@@ -29,8 +29,11 @@ export interface ReleaseCatalog {
 
 export type Edition = 'consumer' | 'enterprise' | 'ltsc' | 'iotLtsc' | 'unknown';
 
-export const PATCH_LEVELS = ['current', 'behind1', 'behind2', 'unsupported', 'unknown'] as const;
+/** Months behind the newest security update. Whether the version is still supported is a separate property. */
+export const PATCH_LEVELS = ['current', 'behind1', 'behind2', 'behind3plus', 'unknown'] as const;
 export type PatchLevel = (typeof PATCH_LEVELS)[number];
+
+export type OsFamily = 'Windows 11' | 'Windows 10' | 'Andere';
 
 export const RISK_LEVELS = ['high', 'medium', 'low', 'none', 'unknown'] as const;
 export type RiskLevel = (typeof RISK_LEVELS)[number];
@@ -70,22 +73,33 @@ export interface Device {
   serialNumber: string;
   /** company, personal or unknown. */
   ownership: string;
+  osFamily: OsFamily;
   /** For example "24H2 (Windows 11)". */
   featureVersion: string;
   /** For example "26100.4652". */
   build: string;
   edition: Edition;
   patchLevel: PatchLevel;
+  monthsBehind: number | null;
+  /** Null when the version is unknown or its support depends on an unknown edition. */
+  supported: boolean | null;
+  supportEnd: SupportEnd;
   /** Why the level is unknown or needs an explanation. */
   patchNote: string;
   patchMonth: string | null;
   /** Derived from build and revision, never reported by Intune. */
   kb: string | null;
   kbDate: string | null;
+  /** Newest required update of the device's version. */
+  latestBuild: string | null;
+  latestKb: string | null;
   compliance: string;
   risk: RiskLevel;
   threatState: string;
   lastSync: string | null;
+  daysSinceSync: number | null;
+  /** No sync for more than STALE_DAYS days, or never. */
+  stale: boolean;
 }
 
 export type AlertSeverity = 'high' | 'medium' | 'low' | 'informational' | 'unknown';

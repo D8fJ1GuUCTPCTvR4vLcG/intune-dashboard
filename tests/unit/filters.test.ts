@@ -76,6 +76,6 @@ describe('snapshots', () => {
     const rows = aggregate([...devices, device({ id: '4' })]);
     expect(rows).toHaveLength(3);
     expect(rows[0]?.count).toBe(2);
-    expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['build', 'company', 'count', 'featureVersion', 'level', 'manufacturer']);
+    expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['build', 'company', 'count', 'featureVersion', 'level', 'manufacturer', 'stale', 'unsupported']);
   });
 });

@@ -2,9 +2,9 @@ import { useMemo, useState } from 'preact/hooks';
 import { FEATURE_SCOPES, type Feature } from '../auth/scopes';
 import type { DashboardData } from '../data/useDashboard';
 import { ALERT_DAYS, ALERT_LIMIT } from '../graph/endpoints';
-import { applyFilters, formatHash, isFiltered, type Filters } from '../domain/filters';
+import { formatHash, isFiltered, type Filters } from '../domain/filters';
 import { monthIndex } from '../domain/patch';
-import type { Snapshot } from '../domain/snapshots';
+import { trendPoints } from '../domain/trend';
 import { PATCH_LEVELS, RISK_LEVELS, type AlertSeverity, type AlertStatus, type Device, type SecurityAlert } from '../domain/types';
 import { BarList, SegmentBar, TrendChart, type Bar } from './charts';
 import { Card, Empty, Loading, ProblemMessage, StatTile, StatusBadge, type ProblemHandlers } from './components';
@@ -60,7 +60,7 @@ export function Overview({ data, devices, alerts, filters, handlers }: ViewProps
   const total = devices.length;
   const counts = countBy(devices, (device) => device.patchLevel);
   const current = counts.get('current') ?? 0;
-  const outdated = (counts.get('behind1') ?? 0) + (counts.get('behind2') ?? 0) + (counts.get('unsupported') ?? 0);
+  const outdated = (counts.get('behind1') ?? 0) + (counts.get('behind2') ?? 0) + (counts.get('behind3plus') ?? 0);
   const highRisk = devices.filter((device) => device.risk === 'high').length;
   const patchesKnown = data.catalog.data !== null;
   const riskKnown = hasRisk(devices);
@@ -217,23 +217,9 @@ export function Patches({ data, devices }: ViewProps) {
   );
 }
 
-function trendPoints(snapshots: Snapshot[], filters: Filters) {
-  return snapshots
-    .map(({ date, rows }) => {
-      const levels = new Map<string, number>();
-      let total = 0;
-      for (const row of applyFilters(rows, filters)) {
-        levels.set(row.level, (levels.get(row.level) ?? 0) + row.count);
-        total += row.count;
-      }
-      return { date, part: levels.get('current') ?? 0, total, levels };
-    })
-    .filter((point) => point.total > 0);
-}
-
 export function Trend({ data, filters, demo }: ViewProps & { demo: boolean }) {
   const [confirming, setConfirming] = useState(false);
-  const points = useMemo(() => trendPoints(data.history.data ?? [], filters), [data.history.data, filters]);
+  const points = useMemo(() => trendPoints(data.history.data ?? [], filters).map((point) => ({ ...point, part: point.current })), [data.history.data, filters]);
   const stored = data.history.data?.length ?? 0;
   return (
     <Card
@@ -300,7 +286,7 @@ export function Trend({ data, filters, demo }: ViewProps & { demo: boolean }) {
                       <th scope="row">{formatDate(point.date)}</th>
                       {PATCH_LEVELS.map((level) => (
                         <td key={level} class="number">
-                          {formatNumber(point.levels.get(level) ?? 0)}
+                          {point[level] === null ? '–' : formatNumber(point[level])}
                         </td>
                       ))}
                       <td class="number">{formatNumber(point.total)}</td>

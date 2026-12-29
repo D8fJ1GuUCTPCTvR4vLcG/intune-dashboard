@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatBuild, parseBuild } from '../../src/domain/build';
 import { resolveEdition } from '../../src/domain/edition';
-import { createPatchEvaluator } from '../../src/domain/patch';
+import { createPatchEvaluator, latestPatchMonth, levelFromMonths, osFamilyOf } from '../../src/domain/patch';
 import { catalog } from './fixtures';
 
 describe('parseBuild', () => {
@@ -64,22 +64,55 @@ describe('patch level', () => {
     expect(evaluate('10.0.26100.700', 'enterprise')).toMatchObject({ level: 'current', release: null });
   });
 
-  it('respects the edition when support ended', () => {
-    expect(evaluate('10.0.26100.600', 'consumer').level).toBe('unsupported');
-    expect(evaluate('10.0.26100.600', 'ltsc').level).toBe('current');
+  it('keeps support separate from the patch level and respects the edition', () => {
+    expect(evaluate('10.0.26100.600', 'consumer')).toMatchObject({ level: 'current', supported: false, supportEnd: '2026-05-31' });
+    expect(evaluate('10.0.26100.600', 'ltsc')).toMatchObject({ level: 'current', supported: true, supportEnd: '2029-10-09' });
     const unknown = evaluate('10.0.26100.600', 'unknown');
-    expect(unknown.level).toBe('current');
+    expect(unknown).toMatchObject({ level: 'current', supported: null, supportEnd: null });
     expect(unknown.note).toContain('Edition unbekannt');
+    // The channel does not exist for this version.
+    expect(evaluate('10.0.19045.900', 'ltsc').supported).toBe(false);
   });
 
   it('counts the last supported day as supported', () => {
-    expect(createPatchEvaluator(catalog, '2026-05-31')('10.0.26100.600', 'consumer').level).toBe('current');
+    expect(createPatchEvaluator(catalog, '2026-05-31')('10.0.26100.500', 'consumer').supported).toBe(true);
   });
 
-  it('keeps ended versions unsupported and points out ESU updates', () => {
-    expect(evaluate('10.0.19045.900', 'unknown').level).toBe('unsupported');
+  it('counts months behind', () => {
+    const months = (os: string) => evaluate(os, 'enterprise').monthsBehind;
+    expect(['10.0.26100.600', '10.0.26100.500', '10.0.26100.400', '10.0.26100.555'].map(months)).toEqual([0, 1, 2, null]);
+    expect([-1, 0, 1, 2, 3, 12].map(levelFromMonths)).toEqual(['current', 'current', 'behind1', 'behind2', 'behind3plus', 'behind3plus']);
+  });
+
+  it('names the newest required update and ignores hotpatches and previews', () => {
+    expect(evaluate('10.0.26100.400', 'enterprise')).toMatchObject({ latestBuild: '26100.610', latestKb: 'KB9000610' });
+  });
+
+  it('points out ESU updates on ended versions', () => {
+    expect(evaluate('10.0.19045.900', 'enterprise')).toMatchObject({ level: 'current', supported: false });
     expect(evaluate('10.0.19045.900', 'enterprise').note).toContain('ESU');
+    expect(evaluate('10.0.19045.800', 'enterprise')).toMatchObject({ level: 'behind3plus', monthsBehind: 8 });
     expect(evaluate('10.0.19045.800', 'enterprise').note).not.toContain('ESU');
+  });
+
+  it('measures versions without further updates against the newest Patch Tuesday, and never guesses', () => {
+    const ended = { product: 'Windows 11', version: '23H2', build: 22631, support: { consumer: 'ended', enterprise: 'ended', ltsc: null, iotLtsc: null } };
+    const releases = [{ revision: 70, kb: 'KB3', date: '2026-02-10', month: '2026-02', type: 'B' }];
+    const run = createPatchEvaluator({ ...catalog, versions: [...catalog.versions, { ...ended, releases }] }, '2026-06-30');
+    expect(run('10.0.22631.70', 'enterprise')).toMatchObject({ level: 'behind3plus', monthsBehind: 4, supported: false });
+    expect(run('10.0.22631.60', 'enterprise').level).toBe('unknown');
+    expect(run('10.0.22631.80', 'enterprise').level).toBe('unknown');
+  });
+
+  it('rolls over to a new month only on release day', () => {
+    expect(latestPatchMonth(catalog, '2026-06-08')).toBe('2026-05');
+    expect(latestPatchMonth(catalog, '2026-06-09')).toBe('2026-06');
+    expect(createPatchEvaluator(catalog, '2026-06-08')('10.0.26100.500', 'enterprise').level).toBe('current');
+  });
+
+  it('derives the Windows family from the build', () => {
+    expect([22000, 26100, 19045, 9600, undefined].map(osFamilyOf)).toEqual(['Windows 11', 'Windows 11', 'Windows 10', 'Andere', 'Andere']);
+    expect(evaluate('10.0.26120.5000', 'enterprise')).toMatchObject({ osFamily: 'Windows 11', level: 'unknown', featureVersion: 'Unbekannt' });
   });
 
   it('reports unknown without release data', () => {

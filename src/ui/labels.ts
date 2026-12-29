@@ -11,8 +11,8 @@ export interface Status {
 export const PATCH_LABELS: Record<PatchLevel, Status> = {
   current: { label: 'Aktuell', tone: 'good', icon: '✓' },
   behind1: { label: '1 Monat zurück', tone: 'warning', icon: '!' },
-  behind2: { label: '2+ Monate zurück', tone: 'serious', icon: '‼' },
-  unsupported: { label: 'Nicht unterstützt', tone: 'critical', icon: '✕' },
+  behind2: { label: '2 Monate zurück', tone: 'serious', icon: '‼' },
+  behind3plus: { label: '3+ Monate zurück', tone: 'critical', icon: '✕' },
   unknown: { label: 'Unbekannt', tone: 'neutral', icon: '?' },
 };
 

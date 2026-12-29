@@ -175,6 +175,7 @@ export function DeviceDialog({ device, alerts, onClose }: { device: Device; aler
     ['Edition', EDITION_LABELS[device.edition]],
     ['Vollständiger Build', device.build],
     ['Patchstand', <StatusBadge key="level" status={PATCH_LABELS[device.patchLevel]} />],
+    ['Support', device.supported === null ? 'Nicht ermittelbar' : device.supported ? 'Wird unterstützt' : 'Beendet'],
     ['Patchmonat', formatMonth(device.patchMonth)],
     ['Installiertes Update (abgeleitet)', device.kb ? `${device.kb} vom ${formatDate(device.kbDate)}` : 'Nicht ableitbar'],
     ['Konformität', <StatusBadge key="compliance" status={complianceStatus(device.compliance)} />],
