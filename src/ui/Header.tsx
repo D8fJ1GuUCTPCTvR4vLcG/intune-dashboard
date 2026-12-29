@@ -84,16 +84,17 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
           </a>
         ))}
       </nav>
-      <span class="spacer" />
-      {data.refreshedAt && <LastUpdate date={data.refreshedAt} />}
-      <button type="button" class="btn" disabled={busy} onClick={data.refresh}>
-        <Icon name="refresh" /> {busy ? 'Wird geladen …' : 'Aktualisieren'}
-      </button>
-      <button type="button" class="btn icon" aria-label="Windows-Build-Katalog" title="Windows-Build-Katalog" onClick={onCatalog}>
-        <Icon name="book" />
-      </button>
-      <ThemeButton />
-      {account && <AccountMenu account={account} tenantName={data.tenantName} onSignOut={onSignOut} />}
+      <div class="actions">
+        {data.refreshedAt && <LastUpdate date={data.refreshedAt} />}
+        <button type="button" class="btn" disabled={busy} onClick={data.refresh}>
+          <Icon name="refresh" /> {busy ? 'Wird geladen …' : 'Aktualisieren'}
+        </button>
+        <button type="button" class="btn icon" aria-label="Windows-Build-Katalog" title="Windows-Build-Katalog" onClick={onCatalog}>
+          <Icon name="book" />
+        </button>
+        <ThemeButton />
+        {account && <AccountMenu account={account} tenantName={data.tenantName} onSignOut={onSignOut} />}
+      </div>
     </header>
   );
 }

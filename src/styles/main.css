@@ -36,7 +36,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-padding-top: 80px; }
+html { scroll-padding-top: 130px; }
 body {
   margin: 0;
   font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -73,6 +73,7 @@ main:focus { outline: none; }
 .header { display: flex; align-items: center; gap: 12px 16px; padding: 18px 0 14px; flex-wrap: wrap; }
 .header h1, .welcome h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
 .header h1 small, .welcome h1 small { font-size: 13px; font-weight: 400; color: var(--text-2); letter-spacing: 0; }
+.header .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px 12px; margin-inline-start: auto; }
 .logo { width: 26px; height: 26px; flex: none; }
 .logo .tile-1 { fill: var(--series-1); }
 .logo .tile-2 { fill: var(--good); }
@@ -106,7 +107,7 @@ main:focus { outline: none; }
 /* Filter bar */
 .filterbar {
   position: sticky; top: var(--sticky-top); z-index: 20; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 0;
-  background: color-mix(in srgb, var(--page) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); margin-bottom: 4px;
+  background: color-mix(in srgb, var(--page) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); margin-bottom: 16px;
 }
 .select { position: relative; }
 .picker > .btn { min-width: 220px; height: 38px; justify-content: space-between; }
@@ -364,6 +365,7 @@ dialog .content { padding: 16px 18px 24px; }
   .nav { width: 100%; order: 5; overflow-x: auto; }
 }
 @media (max-width: 520px) {
+  .card-head .sub { order: 1; width: 100%; }
   .tile { min-height: 92px; padding: 12px; }
   .tile .value { font-size: 24px; }
   .hbar { grid-template-columns: 1fr 58px; row-gap: 2px; }
