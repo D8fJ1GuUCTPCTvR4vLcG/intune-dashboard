@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
@@ -5,7 +6,8 @@ export default defineConfig({
   timeout: 30_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  workers: process.env.CI ? 2 : 4,
+  // More workers than processor cores only make single tests slower and unstable.
+  workers: Math.max(1, Math.min(4, availableParallelism())),
   reporter: 'line',
   use: { baseURL: 'http://localhost:4173/windows-dashboard/', locale: 'de-DE', timezoneId: 'Europe/Berlin', trace: 'retain-on-failure' },
   projects: [
