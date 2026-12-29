@@ -7,6 +7,7 @@ import { parseSearch } from '../domain/search';
 import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
 import { noDrillDown, paginate, toggle, type BiosSortKey, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import { Card, DataTable, Empty, Highlight, ProblemMessage, StatusPill, type ProblemHandlers } from './components';
 import type { Update } from './FilterBar';
 import { SegmentedBar, Tile } from './Kpis';
@@ -169,6 +170,7 @@ const COLUMNS: SortColumn<BiosSortKey>[] = [
 const releaseAge = ({ date }: BiosRelease, today: string) => formatAge(ageInDays(date, today));
 
 function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBios[]; state: ViewState; update: Update; today: string; onSelect: (device: Device) => void }) {
+  const { text } = useI18n();
   const { sort, descending } = state;
   const sorted = useMemo(() => sortBios(items, { sort, descending }), [items, sort, descending]);
   const page = paginate(sorted, state.page, state.size);
@@ -233,7 +235,7 @@ function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBio
                       <td>
                         <SeverityPill item={item} />
                       </td>
-                      <td title={item.note}>
+                      <td title={item.note ? text(item.note) : undefined}>
                         <BiosStatusPill item={item} />
                       </td>
                       <td>

@@ -1,3 +1,4 @@
+import type { MessageRef } from '../i18n/types';
 import type { UpdateRisk } from './risk';
 
 /**
@@ -100,7 +101,7 @@ export interface Device {
   supported: boolean | null;
   supportEnd: SupportEnd;
   /** Why the level is unknown or needs an explanation. */
-  patchNote: string;
+  patchNote: MessageRef | null;
   patchMonth: string | null;
   /** Derived from build and revision, never reported by Intune. */
   kb: string | null;

@@ -64,7 +64,7 @@ describe('comparison', () => {
   });
 
   it('counts a newer version as up to date and says so', () => {
-    expect(compareInstalled('N9AETA1W (1.66 )', [thinkPad])).toMatchObject({ status: 'current', note: expect.stringContaining('neuer als der Lenovo-Katalog') as string });
+    expect(compareInstalled('N9AETA1W (1.66 )', [thinkPad])).toMatchObject({ status: 'current', note: ['biosNote.newerThanCatalog'] });
   });
 
   it('compares numbers by value if the catalog has no ID', () => {
@@ -78,21 +78,21 @@ describe('comparison', () => {
   });
 
   it.each([
-    ['another family', 'M9CKT10A', [desktopA], 'BIOS-Familie M9CK'],
-    ['only a number, several families', '1.27', [desktopA, desktopB], 'mehrere BIOS-Familien'],
-    ['ID without number against a number', 'N9DET27W', [numberOnly], 'unterschiedliche Formate'],
-    ['number against an ID', '1.27', [desktopA], 'unterschiedliche Formate'],
-    ['unknown format', 'Default string', [thinkPad], 'Format der installierten Version'],
+    ['another family', 'M9CKT10A', [desktopA], ['biosNote.otherFamily', { family: 'M9CK' }]],
+    ['only a number, several families', '1.27', [desktopA, desktopB], ['biosNote.severalFamilies']],
+    ['ID without number against a number', 'N9DET27W', [numberOnly], ['biosNote.differentFormats']],
+    ['number against an ID', '1.27', [desktopA], ['biosNote.differentFormats']],
+    ['unknown format', 'Default string', [thinkPad], ['biosNote.unknownFormat']],
   ])('does not assess %s', (_, text, releases, note) => {
-    expect(compareInstalled(text, releases)).toMatchObject({ status: 'incomparable', note: expect.stringContaining(note) as string });
+    expect(compareInstalled(text, releases)).toMatchObject({ status: 'incomparable', note });
   });
 });
 
 describe('status of a device', () => {
   it('covers every reason', () => {
     expect(assess('21ZA001', 'N9AET93W (1.58 )')).toMatchObject({ status: 'current', machineType: '21ZA', modelName: 'ThinkPad A', installed: 'N9AET93W (1.58 )' });
-    expect(assess('21ZX001', '1.0').status).toBe('notInCatalog');
-    expect(assess('ThinkPad', '1.0')).toMatchObject({ status: 'notInCatalog', machineType: null, note: expect.stringContaining('kein Lenovo-Maschinentyp') as string });
+    expect(assess('21ZX001', '1.0')).toMatchObject({ status: 'notInCatalog', note: ['biosNote.notPublished', { machineType: '21ZX' }] });
+    expect(assess('ThinkPad', '1.0')).toMatchObject({ status: 'notInCatalog', machineType: null, note: ['biosNote.noMachineType'] });
     expect(assess('21ZA001', ' ')).toMatchObject({ status: 'noData', installed: null, latest: thinkPad });
     expect(assessBios(lenovo('21ZA001'), 'failed', catalog)).toMatchObject({ status: 'failed', pending: false });
   });

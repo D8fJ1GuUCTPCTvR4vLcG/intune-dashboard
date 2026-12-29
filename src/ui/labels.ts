@@ -1,6 +1,8 @@
+import { DEMO_ALERTS } from '../demo/alerts';
 import { NO_MACHINE_TYPE } from '../domain/biosView';
 import type { BiosStatus } from '../domain/bios';
 import { versionName } from '../domain/patch';
+import type { I18n } from '../i18n/i18n';
 import { UNKNOWN_MONTH, type FilterKey, type SeverityKey, type View } from '../domain/view';
 import { UNKNOWN, type AlertSeverity, type AlertStatus, type CompanySource, type Device, type Edition, type OsFamily, type PatchLevel, type SecurityAlert, type SupportEnd, type ThreatLevel, type UpdateRiskLevel } from '../domain/types';
 
@@ -50,7 +52,11 @@ export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
   unknown: 'Unbekannt',
 };
 
-export const alertTitle = ({ title }: Pick<SecurityAlert, 'title'>): string => title || 'Ohne Titel';
+/** Titles come from Microsoft and stay as they are. Only the demo has titles of its own. */
+export function alertTitle({ t }: I18n, { title }: Pick<SecurityAlert, 'title'>): string {
+  const demo = DEMO_ALERTS.find((key) => key === title);
+  return demo ? t(demo) : title || t('alert.untitled');
+}
 
 export const BIOS_LABELS: Record<BiosStatus, Status> = {
   current: { label: 'Aktuell', tone: 'good' },

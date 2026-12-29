@@ -6,7 +6,7 @@ import { toXlsx } from '../../src/domain/xlsx';
 import { device } from './fixtures';
 
 const text = () => 'x';
-const labels: ExportLabels = { known: (value) => value || 'Unbekannt', os: text, version: text, level: text, risk: text, compliance: text, threat: text, edition: text, companySource: text, ownership: text };
+const labels: ExportLabels = { text, known: (value) => value || 'Unbekannt', os: text, version: text, level: text, risk: text, compliance: text, threat: text, edition: text, companySource: text, ownership: text };
 const columns = exportColumns(labels, 'Testmandant');
 const rows = exportRows([device({ name: '=HYPERLINK("http://test.example")', user: 'Müller; "Anna"', company: '+1', model: 'A & <B>\u0001' }), device({ latestKb: null })], columns);
 
@@ -29,14 +29,15 @@ describe('BIOS export', () => {
   it('contains the comparison and neutralizes formulas', () => {
     const latest = { id: 'N9AET58', family: 'N9AE', code: '58', number: '1.58', date: '2026-06-01', severity: 1 as const };
     const item: DeviceBios = {
-      device: device({ name: '=1+1' }), machineType: '21ZA', modelName: 'ThinkPad Test', installed: '@N9AET50W', latest, status: 'outdated', pending: false, note: '',
+      device: device({ name: '=1+1' }), machineType: '21ZA', modelName: 'ThinkPad Test', installed: '@N9AET50W', latest, status: 'outdated', pending: false, note: ['biosNote.noVersion'],
     };
-    const biosColumns = biosExportColumns({ known: (value) => value, status: () => 'Veraltet', severity: () => 'Kritisch', supportUrl: () => 'https://support.example' }, null, '2026-06-30');
+    const biosColumns = biosExportColumns({ text: ([key]) => key, known: (value) => value, status: () => 'Veraltet', severity: () => 'Kritisch', supportUrl: () => 'https://support.example' }, null, '2026-06-30');
     const [header = [], line = []] = exportRows([item], biosColumns);
     const value = (name: string) => line[header.indexOf(name)];
     expect(value('Neuestes BIOS')).toBe('1.58 (N9AET58)');
     expect(value('Tage seit Veröffentlichung')).toBe(29);
     expect(value('BIOS-Status')).toBe('Veraltet');
+    expect(value('Hinweis')).toBe('biosNote.noVersion');
     expect(new Set(header).size).toBe(header.length);
     const csv = toCsv([header, line], ';');
     expect(csv).toContain("'=1+1;");

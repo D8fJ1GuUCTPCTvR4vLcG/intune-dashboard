@@ -65,7 +65,7 @@ describe('BIOS data of the demo', () => {
     const readings = await Promise.all(indexes.map((index) => read(`demo-${index}`, signal).then((version): BiosReading => ({ version }), (): BiosReading => 'failed')));
     const results = indexes.map((index, position) => assessBios(device({ ...demoLenovo(index) }), readings[position], demo));
     expect(new Set(results.map(({ status }) => status))).toEqual(new Set(BIOS_STATUSES));
-    expect(results.some(({ status, note }) => status === 'current' && note !== '')).toBe(true);
+    expect(results.some(({ status, note }) => status === 'current' && note !== null)).toBe(true);
     const failed = indexes[readings.indexOf('failed')] ?? -1;
     await expect(read(`demo-${failed}`, signal)).resolves.not.toBeNull();
   });

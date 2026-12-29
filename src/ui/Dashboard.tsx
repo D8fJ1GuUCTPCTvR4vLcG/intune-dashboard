@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { classifyAuthError, AUTH_MESSAGES } from '../auth/errors';
+import { authMessage, classifyAuthError } from '../auth/errors';
 import type { Feature } from '../auth/scopes';
 import type { AuthService } from '../auth/service';
 import { isOutdated } from '../data/releases';
@@ -10,6 +10,8 @@ import { assessBios, isLenovo } from '../domain/bios';
 import { biosMatches, biosOptions, filterBios, sortBios } from '../domain/biosView';
 import type { Device } from '../domain/types';
 import { filterDevices, filterKey, filterOptions, formatHash, parseHash, sortDevices, type FilterKey, type SnapshotKey } from '../domain/view';
+import { useI18n } from '../i18n/context';
+import type { PlainKey } from '../i18n/types';
 import { BiosView } from './BiosView';
 import { CatalogDialog } from './CatalogDialog';
 import { Card, Empty, ProblemMessage, Skeletons, type HandlersFor } from './components';
@@ -50,7 +52,9 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const { view, section, state, update } = useRoute();
   const [selected, setSelected] = useState<Device | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<PlainKey | null>(null);
+  const i18n = useI18n();
+  const { t } = i18n;
   const demo = auth === null;
 
   const all = data.devices.data;
@@ -92,7 +96,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
     resetBios();
     refreshDevices();
   }, [resetBios, refreshDevices]);
-  const report = useCallback((error: unknown) => setNotice(AUTH_MESSAGES[classifyAuthError(error)].text), []);
+  const report = useCallback((error: unknown) => setNotice(authMessage(classifyAuthError(error)).text), []);
   const handlers = useCallback<HandlersFor>(
     (feature) => ({
       signIn: () => void auth?.signIn().catch(report),
@@ -104,10 +108,10 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   );
 
   const onExport = (format: ExportFormat) => {
-    const context = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo };
+    const context = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo, i18n };
     const done = onBios ? exportBios(format, sortBios(biosItems, state), biosCatalog, context) : exportDevices(format, sortDevices(devices, state), context);
     done.catch(() =>
-      setNotice('Der Export ist fehlgeschlagen. Bitte laden Sie die Seite neu und versuchen Sie es erneut.'),
+      setNotice('exportMenu.failed'),
     );
   };
 
@@ -138,7 +142,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         <main id="main" tabIndex={-1}>
           {notice && (
             <div class="banner" role="alert">
-              {notice}
+              {t(notice)}
             </div>
           )}
           {data.waitingForConsent && (
@@ -153,7 +157,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           )}
           {all && data.companies.problem && onDashboard && (
             <details class="banner">
-              <summary>Firmenangaben eingeschränkt: {data.companies.problem.title}</summary>
+              <summary>Firmenangaben eingeschränkt: {t(data.companies.problem.title)}</summary>
               <ProblemMessage problem={data.companies.problem} handlers={handlers('company')} />
             </details>
           )}

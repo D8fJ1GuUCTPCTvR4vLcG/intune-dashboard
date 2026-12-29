@@ -1,11 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { readConsentResponse, takeFeatures, type ConsentResult } from '../auth/consent';
-import { AUTH_MESSAGES, classifyAuthError, errorReference } from '../auth/errors';
+import { authMessage, classifyAuthError, errorReference } from '../auth/errors';
 import type { Feature } from '../auth/scopes';
 import { createAuthService, type AuthService } from '../auth/service';
 import { CLIENT_ID } from '../config';
 import { createGraphSource, type DataSource } from '../data/source';
+import { useI18n } from '../i18n/context';
+import type { PlainKey } from '../i18n/types';
 import { Dashboard } from './Dashboard';
 import { Footer, Logo, ThemeButton } from './Shell';
 
@@ -70,17 +72,18 @@ const DemoLink = () => (
   </p>
 );
 
-const CONSENT_MESSAGES: Record<ConsentResult, { title: string; text: string }> = {
-  granted: { title: 'Zustimmung erteilt', text: 'Bitte melden Sie sich jetzt an. Es kann einige Minuten dauern, bis die Zustimmung wirksam ist.' },
-  declined: AUTH_MESSAGES.consentDeclined,
-  failed: { title: 'Zustimmung nicht abgeschlossen', text: 'Die Antwort der Zustimmungsseite war ungültig oder fehlerhaft. Bitte versuchen Sie es erneut.' },
+const CONSENT_MESSAGES: Record<ConsentResult, { title: PlainKey; text: PlainKey }> = {
+  granted: { title: 'consent.granted.title', text: 'consent.granted.text' },
+  declined: authMessage('consentDeclined'),
+  failed: { title: 'consent.failed.title', text: 'consent.failed.text' },
 };
 
 function SignIn({ auth, error: initialError, consent }: { auth: AuthService | null; error: unknown; consent: ConsentResult | null }) {
+  const { t } = useI18n();
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
   const kind = error ? classifyAuthError(error) : null;
-  const message = kind ? AUTH_MESSAGES[kind] : consent ? CONSENT_MESSAGES[consent] : null;
+  const message = kind ? authMessage(kind) : consent ? CONSENT_MESSAGES[consent] : null;
   const reference = error ? errorReference(error) : '';
   const offerConsent = kind === 'consent' || kind === 'consentDeclined' || consent === 'declined' || consent === 'failed';
   return (
@@ -88,8 +91,8 @@ function SignIn({ auth, error: initialError, consent }: { auth: AuthService | nu
       <p>Windows-Geräte Ihres Mandanten auf einen Blick: Patchstand, Risiko und Sicherheitsalarme. Die Anwendung liest nur und speichert keine Daten auf einem Server.</p>
       {message && (
         <div class="problem" role="alert">
-          <strong>{message.title}</strong>
-          <p>{message.text}</p>
+          <strong>{t(message.title)}</strong>
+          <p>{t(message.text)}</p>
           {reference && <p class="note">Fehlercode: {reference}</p>}
         </div>
       )}

@@ -5,6 +5,7 @@ import { kbUrl } from '../domain/export';
 import { isOver } from '../domain/patch';
 import { localDay } from '../domain/snapshots';
 import type { Device, SecurityAlert } from '../domain/types';
+import { useI18n } from '../i18n/context';
 import { BiosStatusPill, CATALOG_NOTE, INVENTORY_NOTE, SeverityPill } from './BiosView';
 import { Dialog, ExternalLink, StatusPill } from './components';
 import { patchPillLabel, RiskMeter } from './DeviceTable';
@@ -60,6 +61,7 @@ function supportText({ supported, supportEnd }: Device): ComponentChildren {
 }
 
 function BiosSection({ item, bios, demo }: { item: DeviceBios; bios: BiosData; demo: boolean }) {
+  const { t, text } = useI18n();
   const { machineType, latest } = item;
   const failed = item.status === 'failed' || (!bios.catalog.data && !bios.catalog.loading);
   return (
@@ -82,8 +84,8 @@ function BiosSection({ item, bios, demo }: { item: DeviceBios; bios: BiosData; d
             : []),
         ]}
       />
-      {item.note && <p class="note">{item.note}</p>}
-      {bios.problem && <p class="note">{bios.problem.text}</p>}
+      {item.note && <p class="note">{text(item.note)}</p>}
+      {bios.problem && <p class="note">{t(bios.problem.text)}</p>}
       {failed && (
         <p>
           <button type="button" class="linkbtn" onClick={bios.retry}>
@@ -110,6 +112,8 @@ interface DeviceDrawerProps {
 }
 
 export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo, onClose }: DeviceDrawerProps) {
+  const i18n = useI18n();
+  const { text } = i18n;
   const own = alerts?.filter((alert) => alert.deviceIds.includes(device.id));
   const risk = device.updateRisk;
   const releasePage = RELEASE_PAGES[device.osFamily];
@@ -132,8 +136,8 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
       ) : (
         <ul class="reasons">
           {risk.reasons.map((reason) => (
-            <li key={reason.text}>
-              <span>{reason.text}</span>
+            <li key={reason.text[0]}>
+              <span>{text(reason.text)}</span>
               <span class="num muted nowrap">+{reason.points}</span>
             </li>
           ))}
@@ -158,7 +162,7 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
           ...(releasePage ? [['Versionshinweise', <ExternalLink key="release" href={releasePage}>{device.osFamily} Release Information</ExternalLink>] as [string, ComponentChildren]] : []),
         ]}
       />
-      {device.patchNote && <p class="note">{device.patchNote}</p>}
+      {device.patchNote && <p class="note">{text(device.patchNote)}</p>}
       <h3>Gerät</h3>
       <Facts
         facts={[
@@ -187,7 +191,7 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
         <ul class="stack">
           {own.map((alert) => (
             <li key={alert.id}>
-              <StatusPill status={SEVERITY_LABELS[alert.severity]} /> {alertTitle(alert)} <span class="muted">– {ALERT_STATUS_LABELS[alert.status]}, {formatDate(alert.created)}</span>
+              <StatusPill status={SEVERITY_LABELS[alert.severity]} /> {alertTitle(i18n, alert)} <span class="muted">– {ALERT_STATUS_LABELS[alert.status]}, {formatDate(alert.created)}</span>
             </li>
           ))}
         </ul>

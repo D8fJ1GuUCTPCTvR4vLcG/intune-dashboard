@@ -1,5 +1,6 @@
 // BIOS status of Lenovo devices: compares the version that Intune reports with Lenovo's public catalogs.
 import { compareBios, parseBiosId } from '../../scripts/lib/bios-id.mjs';
+import type { MessageRef } from '../i18n/types';
 import type { Device } from './types';
 
 /** 1 = critical, 2 = recommended, 3 = optional, as defined by Lenovo. */
@@ -47,7 +48,7 @@ export interface DeviceBios {
   status: BiosStatus | null;
   /** Intune has not answered yet. */
   pending: boolean;
-  note: string;
+  note: MessageRef | null;
 }
 
 /** Lenovo clients. ThinkSystem servers have no machine type in their model and other firmware. */
@@ -84,22 +85,19 @@ const newest = (releases: readonly BiosRelease[]): BiosRelease | null =>
 
 /** Compares only within one BIOS family. "Outdated" needs proof that the installed version is older. */
 export function compareInstalled(text: string, releases: readonly BiosRelease[]): Comparison {
-  const incomparable = (latest: BiosRelease | null, note: string): Comparison => ({ latest, status: 'incomparable', note });
+  const incomparable = (latest: BiosRelease | null, ...note: MessageRef): Comparison => ({ latest, status: 'incomparable', note });
   const installed = parseInstalled(text);
-  if (!installed) return incomparable(newest(releases), 'Das Format der installierten Version ist unbekannt.');
+  if (!installed) return incomparable(newest(releases), 'biosNote.unknownFormat');
   const latest = installed.family ? releases.find((item) => item.family === installed.family) : releases.length === 1 ? releases[0] : undefined;
   if (!latest) {
-    return incomparable(
-      newest(releases),
-      installed.family
-        ? `Der Lenovo-Katalog enthält für diesen Maschinentyp keine Version der BIOS-Familie ${installed.family}.`
-        : 'Für diesen Maschinentyp gibt es mehrere BIOS-Familien. Ohne BIOS-ID ist nicht erkennbar, welche installiert ist.',
-    );
+    return installed.family
+      ? incomparable(newest(releases), 'biosNote.otherFamily', { family: installed.family })
+      : incomparable(newest(releases), 'biosNote.severalFamilies');
   }
   const order = compareBios(installed, latest);
-  if (order === null) return incomparable(latest, 'Die installierte und die neueste Version haben unterschiedliche Formate.');
-  if (order > 0) return { latest, status: 'current', note: 'Die installierte Version ist neuer als der Lenovo-Katalog.' };
-  return { latest, status: order === 0 ? 'current' : 'outdated', note: '' };
+  if (order === null) return incomparable(latest, 'biosNote.differentFormats');
+  if (order > 0) return { latest, status: 'current', note: ['biosNote.newerThanCatalog'] };
+  return { latest, status: order === 0 ? 'current' : 'outdated', note: null };
 }
 
 export function assessBios(device: Device, reading: BiosReading | undefined, catalog: BiosCatalog | null): DeviceBios {
@@ -107,15 +105,15 @@ export function assessBios(device: Device, reading: BiosReading | undefined, cat
   const entry = machineType === null ? undefined : catalog?.types[machineType];
   const releases = entry?.bios.flatMap((index) => catalog?.releases[index] ?? []) ?? [];
   const installed = (typeof reading === 'object' && reading.version?.trim()) || null;
-  const base = { device, machineType, modelName: entry?.model ?? null, installed, latest: newest(releases), pending: reading === undefined, note: '' };
+  const base = { device, machineType, modelName: entry?.model ?? null, installed, latest: newest(releases), pending: reading === undefined, note: null };
   if (reading === undefined) return { ...base, status: null };
-  if (reading === 'failed') return { ...base, status: 'failed', note: 'Intune hat die BIOS-Version dieses Geräts nicht geliefert.' };
+  if (reading === 'failed') return { ...base, status: 'failed', note: ['biosNote.failed'] };
   if (!catalog) return { ...base, status: null };
   if (releases.length === 0) {
-    const note = machineType ? `Lenovo veröffentlicht für den Maschinentyp ${machineType} keine BIOS-Daten in den ausgewerteten Katalogen.` : 'Aus dem Modell in Intune lässt sich kein Lenovo-Maschinentyp ableiten.';
+    const note: MessageRef = machineType ? ['biosNote.notPublished', { machineType }] : ['biosNote.noMachineType'];
     return { ...base, status: 'notInCatalog', note };
   }
-  if (!installed) return { ...base, status: 'noData', note: 'Intune kennt die BIOS-Version dieses Geräts nicht.' };
+  if (!installed) return { ...base, status: 'noData', note: ['biosNote.noVersion'] };
   return { ...base, ...compareInstalled(installed, releases) };
 }
 

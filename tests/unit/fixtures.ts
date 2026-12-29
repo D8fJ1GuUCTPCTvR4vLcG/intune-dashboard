@@ -52,7 +52,7 @@ export const device = (values: Partial<Device>): Device => ({
   monthsBehind: 0,
   supported: true,
   supportEnd: '2027-10-12',
-  patchNote: '',
+  patchNote: null,
   patchMonth: '2026-06',
   kb: 'KB9000600',
   kbDate: '2026-06-09',

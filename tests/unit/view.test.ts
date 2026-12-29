@@ -249,7 +249,7 @@ describe('update alerts', () => {
     ]);
     expect(alerts.map(({ filter }) => ids(filterDevices(list, state(filter))))).toEqual(['e', 'g', 'b', 'c', 'f']);
     for (const { count, filter } of alerts) expect(filterDevices(list, state(filter))).toHaveLength(count);
-    expect(alerts[0]?.title).toBe('1 aktives Gerät liegt 3 oder mehr Monate zurück');
+    expect(alerts.map(({ count }) => count)).toEqual([1, 1, 1, 1, 1]);
   });
 
   it('stays silent when nothing is wrong', () => expect(computeUpdateAlerts([device({})])).toEqual([]));

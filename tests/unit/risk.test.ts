@@ -14,11 +14,17 @@ describe('update risk', () => {
     );
     expect(risk).toMatchObject({ score: 100, level: 'critical' });
     expect(risk.reasons).toEqual([
-      { points: 55, text: 'Sicherheitsupdates von 7 Monaten fehlen' },
-      { points: 25, text: 'Support für Windows 10 beendet (ESU erforderlich)' },
-      { points: 20, text: 'Seit 60 Tagen nicht mit Intune synchronisiert' },
-      { points: 10, text: 'Konformität: nicht konform' },
+      { points: 55, text: ['risk.behindMonths', { count: 7 }] },
+      { points: 25, text: ['risk.windows10Ended'] },
+      { points: 20, text: ['risk.notSynced', { count: 60 }] },
+      { points: 10, text: ['risk.noncompliant'] },
     ]);
+  });
+
+  it('names the version whose support ended', () => {
+    const reasons = (values: object) => computeUpdateRisk(device(values)).reasons.map(({ text }) => text);
+    expect(reasons({ supported: false, featureVersion: '22H2 (Windows 11)' })).toEqual([['risk.versionEnded', { version: 'Windows 11 22H2' }]]);
+    expect(reasons({ patchLevel: 'behind3plus', monthsBehind: null })).toEqual([['risk.behind3plus']]);
   });
 
   it.each([
@@ -46,7 +52,7 @@ describe('update risk', () => {
     const raw = { id: 'x', osVersion: '10.0.26100.600', lastSyncDateTime: '0001-01-01T00:00:00Z', complianceState: 'compliant' };
     const known = toDevice(raw, { ...context, evaluate: createPatchEvaluator(catalog, '2026-06-30'), releasesKnown: true });
     expect(known).toMatchObject({ lastSync: null, daysSinceSync: null, stale: true, updateRisk: { score: 0 } });
-    expect(known.updateRisk?.reasons).toEqual([{ points: 0, text: 'Noch nie mit Intune synchronisiert' }]);
+    expect(known.updateRisk?.reasons).toEqual([{ points: 0, text: ['risk.neverSynced'] }]);
     expect(toDevice(raw, { ...context, evaluate: createPatchEvaluator(null, '2026-06-30'), releasesKnown: false }).updateRisk).toBeNull();
   });
 });

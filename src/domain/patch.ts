@@ -1,3 +1,4 @@
+import type { MessageRef } from '../i18n/types';
 import { formatBuild, parseBuild } from './build';
 import { UNKNOWN, type Edition, type OsFamily, type PatchLevel, type Release, type ReleaseCatalog, type SupportEnd, type WindowsVersion } from './types';
 
@@ -9,7 +10,7 @@ export interface PatchState {
   monthsBehind: number | null;
   supported: boolean | null;
   supportEnd: SupportEnd;
-  note: string;
+  note: MessageRef | null;
   release: Release | null;
   latestBuild: string | null;
   latestKb: string | null;
@@ -87,16 +88,16 @@ export function createPatchEvaluator(catalog: ReleaseCatalog | null, today: stri
       monthsBehind: null,
       supported: null,
       supportEnd: null,
-      note: '',
+      note: null,
       release: null,
       latestBuild: null,
       latestKb: null,
     };
 
-    if (!parsed) return { ...base, note: 'Intune meldet keine auswertbare Betriebssystemversion.' };
-    if (!catalog) return { ...base, note: 'Die Windows-Releasedaten sind nicht verfügbar.' };
+    if (!parsed) return { ...base, note: ['patchNote.noOsVersion'] };
+    if (!catalog) return { ...base, note: ['patchNote.noReleases'] };
     const entry = versions.get(parsed.build);
-    if (!entry) return { ...base, note: 'Dieser Build ist in den Releasedaten nicht enthalten, z. B. ein Insider-Build.' };
+    if (!entry) return { ...base, note: ['patchNote.unknownBuild'] };
 
     const { version, latest, releases } = entry;
     const release = parsed.revision === null ? null : (releases.get(parsed.revision) ?? null);
@@ -110,29 +111,27 @@ export function createPatchEvaluator(catalog: ReleaseCatalog | null, today: stri
       latestKb: latest?.kb ?? null,
     };
 
-    if (parsed.revision === null) return { ...known, note: 'Intune meldet keine Revisionsnummer.' };
-    if (!latest) return { ...known, note: 'Für diese Version ist kein Sicherheitsupdate bekannt.' };
+    if (parsed.revision === null) return { ...known, note: ['patchNote.noRevision'] };
+    if (!latest) return { ...known, note: ['patchNote.noSecurityUpdate'] };
     if (!release) {
       // Revisions are never guessed. Only a supported version can be ahead of the release data.
       return parsed.revision > latest.revision && support.supported !== false
-        ? { ...known, level: 'current', monthsBehind: 0, note: 'Neuer als der Stand der Releasedaten.' }
-        : { ...known, note: 'Diese Revision ist in den Releasedaten nicht enthalten.' };
+        ? { ...known, level: 'current', monthsBehind: 0, note: ['patchNote.newerThanReleases'] }
+        : { ...known, note: ['patchNote.unknownRevision'] };
     }
 
     // An expired version may get no more updates, so it is measured against the newest Patch Tuesday overall.
     const target = support.supported === false && newestMonth && newestMonth > latest.month ? newestMonth : latest.month;
     const monthsBehind = Math.max(0, monthIndex(target) - monthIndex(release.month));
     const level = levelFromMonths(monthsBehind);
-    let note = '';
+    let note: MessageRef | null = null;
     if (support.supported === false) {
-      note =
-        release.month > '2025-10' && version.product === 'Windows 10'
-          ? 'Der reguläre Support ist beendet. Der Patchstand deutet auf Extended Security Updates (ESU) hin.'
-          : 'Der Support für diese Version und Edition ist beendet.';
+      note = release.month > '2025-10' && version.product === 'Windows 10' ? ['patchNote.esuLikely'] : ['patchNote.ended'];
     } else if (support.supported === null) {
-      note = 'Edition unbekannt: Für Home und Pro ist der Support dieser Version bereits beendet.';
+      note = ['patchNote.editionUnknown'];
     } else if (level === 'current' && !release.hotpatch && parsed.revision < latest.revision) {
-      note = `Aktueller Monat, aber ${latest.kb ?? 'ein Update'} vom ${latest.date} (Revision ${latest.revision}) ist neuer.`;
+      const newer = { date: new Date(latest.date), revision: String(latest.revision) };
+      note = latest.kb ? ['patchNote.newerUpdate', { ...newer, kb: latest.kb }] : ['patchNote.newerUpdateNoKb', newer];
     }
     return { ...known, level, monthsBehind, note };
   };

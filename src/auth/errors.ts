@@ -35,24 +35,5 @@ export const errorReference = (error: unknown): string =>
   (error as { errorCode?: string } | undefined)?.errorCode ??
   '';
 
-export const AUTH_MESSAGES: Record<AuthErrorKind, { title: string; text: string }> = {
-  cancelled: { title: 'Anmeldung abgebrochen', text: 'Sie haben die Anmeldung abgebrochen. Sie können es jederzeit erneut versuchen.' },
-  consent: {
-    title: 'Zustimmung erforderlich',
-    text: 'In diesem Mandanten fehlt die Zustimmung für die benötigten Leseberechtigungen. Ein Administrator kann sie jetzt erteilen.',
-  },
-  consentDeclined: { title: 'Zustimmung abgelehnt', text: 'Die angeforderten Berechtigungen wurden abgelehnt. Ohne sie können keine Daten gelesen werden.' },
-  conditionalAccess: {
-    title: 'Durch bedingten Zugriff blockiert',
-    text: 'Eine Richtlinie für bedingten Zugriff verhindert die Anmeldung, zum Beispiel wegen Gerät, Standort oder Netzwerk.',
-  },
-  notAssigned: { title: 'Kein Zugriff auf die Anwendung', text: 'Dieses Konto ist der Anwendung nicht zugewiesen oder gehört nicht zum Mandanten.' },
-  configuration: {
-    title: 'App-Registrierung nicht korrekt eingerichtet',
-    text: 'Client-ID, Kontotyp oder Umleitungs-URI der App-Registrierung passen nicht zu dieser Website.',
-  },
-  interrupted: { title: 'Anmeldung unterbrochen', text: 'Die Anmeldung wurde nicht vollständig abgeschlossen. Bitte starten Sie sie erneut.' },
-  expired: { title: 'Sitzung abgelaufen', text: 'Bitte melden Sie sich erneut an, um aktuelle Daten zu laden.' },
-  network: { title: 'Microsoft nicht erreichbar', text: 'Der Anmeldedienst konnte nicht erreicht werden. Prüfen Sie die Netzwerkverbindung.' },
-  unknown: { title: 'Anmeldung fehlgeschlagen', text: 'Bei der Anmeldung ist ein unerwarteter Fehler aufgetreten.' },
-};
+/** Keys of the texts that explain an error. */
+export const authMessage = <K extends AuthErrorKind>(kind: K) => ({ title: `auth.${kind}.title`, text: `auth.${kind}.text` }) as const;

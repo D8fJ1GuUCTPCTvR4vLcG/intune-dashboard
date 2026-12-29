@@ -69,7 +69,7 @@ describe('patch level', () => {
     expect(evaluate('10.0.26100.600', 'ltsc')).toMatchObject({ level: 'current', supported: true, supportEnd: '2029-10-09' });
     const unknown = evaluate('10.0.26100.600', 'unknown');
     expect(unknown).toMatchObject({ level: 'current', supported: null, supportEnd: null });
-    expect(unknown.note).toContain('Edition unbekannt');
+    expect(unknown.note).toEqual(['patchNote.editionUnknown']);
     // The channel does not exist for this version.
     expect(evaluate('10.0.19045.900', 'ltsc').supported).toBe(false);
   });
@@ -88,11 +88,18 @@ describe('patch level', () => {
     expect(evaluate('10.0.26100.400', 'enterprise')).toMatchObject({ latestBuild: '26100.610', latestKb: 'KB9000610' });
   });
 
+  it('explains a newer update of the current month and unknown builds', () => {
+    expect(evaluate('10.0.26100.600', 'enterprise').note).toEqual(['patchNote.newerUpdate', { kb: 'KB9000610', date: new Date('2026-06-12'), revision: '610' }]);
+    expect(['10.0.26100.610', 'x', '10.0.99999.1', '10.0.26100.0', '10.0.26100.555', '10.0.26100.700'].map((os) => evaluate(os, 'enterprise').note?.[0])).toEqual([
+      undefined, 'patchNote.noOsVersion', 'patchNote.unknownBuild', 'patchNote.noRevision', 'patchNote.unknownRevision', 'patchNote.newerThanReleases',
+    ]);
+  });
+
   it('points out ESU updates on ended versions', () => {
     expect(evaluate('10.0.19045.900', 'enterprise')).toMatchObject({ level: 'current', supported: false });
-    expect(evaluate('10.0.19045.900', 'enterprise').note).toContain('ESU');
+    expect(evaluate('10.0.19045.900', 'enterprise').note).toEqual(['patchNote.esuLikely']);
     expect(evaluate('10.0.19045.800', 'enterprise')).toMatchObject({ level: 'behind3plus', monthsBehind: 8 });
-    expect(evaluate('10.0.19045.800', 'enterprise').note).not.toContain('ESU');
+    expect(evaluate('10.0.19045.800', 'enterprise').note).toEqual(['patchNote.ended']);
   });
 
   it('measures versions without further updates against the newest Patch Tuesday, and never guesses', () => {

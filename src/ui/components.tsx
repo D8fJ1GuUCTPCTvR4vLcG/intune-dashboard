@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Feature } from '../auth/scopes';
 import type { Problem, ProblemAction } from '../data/problems';
+import { useI18n } from '../i18n/context';
 import { highlight, type SearchField, type SearchTerm } from '../domain/search';
 import { Icon, StatusIcon } from './icons';
 import type { Status } from './labels';
@@ -185,10 +186,11 @@ export type ProblemHandlers = Record<ProblemAction, () => void>;
 export type HandlersFor = (feature: Feature) => ProblemHandlers;
 
 export function ProblemMessage({ problem, handlers }: { problem: Problem; handlers: ProblemHandlers }) {
+  const { t } = useI18n();
   return (
     <div class="problem" role="alert">
-      <strong>{problem.title}</strong>
-      <p>{problem.text}</p>
+      <strong>{t(problem.title)}</strong>
+      <p>{t(problem.text)}</p>
       <div class="row">
         {problem.actions.map((action, index) => (
           <button key={action} type="button" class={index === 0 ? 'btn primary' : 'btn'} onClick={handlers[action]}>

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import type { DashboardData } from '../data/useDashboard';
 import { THREAT_LEVELS, type AlertSeverity, type AlertStatus, type Device, type SecurityAlert } from '../domain/types';
 import { isFiltered, toggle, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import { ALERT_DAYS, ALERT_LIMIT } from '../graph/endpoints';
 import { Card, DataTable, Empty, ProblemMessage, StatusPill, type HandlersFor } from './components';
 import type { Update } from './FilterBar';
@@ -33,6 +34,7 @@ interface SecurityViewProps {
 }
 
 function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps) {
+  const i18n = useI18n();
   const [openOnly, setOpenOnly] = useState(true);
   const byId = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
   const filtered = isFiltered(state);
@@ -94,10 +96,10 @@ function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps)
                 cells: [
                   alert.url ? (
                     <a href={alert.url} target="_blank" rel="noopener noreferrer">
-                      {alertTitle(alert)}
+                      {alertTitle(i18n, alert)}
                     </a>
                   ) : (
-                    alertTitle(alert)
+                    alertTitle(i18n, alert)
                   ),
                   <StatusPill key="severity" status={SEVERITY_LABELS[alert.severity]} />,
                   ALERT_STATUS_LABELS[alert.status],

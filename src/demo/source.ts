@@ -7,6 +7,7 @@ import { toDevice } from '../domain/devices';
 import { createPatchEvaluator } from '../domain/patch';
 import { aggregate, localDay, type Snapshot } from '../domain/snapshots';
 import type { RawDevice, ReleaseCatalog } from '../domain/types';
+import { DEMO_ALERTS } from './alerts';
 import { createDemoBiosReader, demoBiosCatalog, demoLenovo, isDemoLenovo } from './bios';
 
 const DAY = 86_400_000;
@@ -55,7 +56,6 @@ const LAGS: [number, number, number][] = [
 ];
 const COMPLIANCE = ['compliant', 'compliant', 'compliant', 'compliant', 'compliant', 'compliant', 'noncompliant', 'inGracePeriod', 'unknown'];
 const THREATS = ['secured', 'secured', 'secured', 'secured', 'secured', 'secured', 'lowSeverity', 'mediumSeverity', 'highSeverity', 'activated'];
-const ALERTS = ['Verdächtiger PowerShell-Aufruf', 'Schadsoftware blockiert', 'Ungewöhnliche Anmeldung', 'Verdächtige Datei erkannt'];
 
 /** Small deterministic generator (mulberry32), so that the demo looks the same on every visit. */
 function random(seed: number): () => number {
@@ -133,7 +133,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     const { raw } = pick(devices);
     return {
       id: `demo-alert-${index}`,
-      title: pick(ALERTS),
+      title: pick(DEMO_ALERTS),
       severity: pick(['informational', 'low', 'low', 'medium', 'medium', 'high']),
       status: pick(['new', 'inProgress', 'resolved', 'resolved']),
       productName: 'Demo Defender',

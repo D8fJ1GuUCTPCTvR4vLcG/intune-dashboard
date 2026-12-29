@@ -1,11 +1,13 @@
 // CSV and Excel export of the current view. Both formats share one column definition.
 import { ageInDays, biosName, type DeviceBios } from './bios';
+import type { MessageRef } from '../i18n/types';
 import { csvCell } from './csv';
 import type { Device } from './types';
 
 export type Cell = string | number | null;
 
 export interface ExportLabels {
+  text: (message: MessageRef) => string;
   /** Name or value, or the text for a missing one. */
   known: (value: string) => string;
   os: (device: Device) => string;
@@ -54,7 +56,7 @@ export const exportColumns = (labels: ExportLabels, tenant: string | null): Colu
   { header: 'Konformität', width: 16, value: labels.compliance },
   { header: 'Update-Risiko (berechnet)', width: 12, value: (d) => d.updateRisk?.score ?? null },
   { header: 'Update-Risikostufe (berechnet)', width: 14, value: labels.risk },
-  { header: 'Gründe', width: 60, value: (d) => d.updateRisk?.reasons.map((reason) => reason.text).join('; ') ?? null },
+  { header: 'Gründe', width: 60, value: (d) => d.updateRisk?.reasons.map((reason) => labels.text(reason.text)).join('; ') ?? null },
   { header: 'Bedrohungsstatus (Intune)', width: 24, value: labels.threat },
   { header: 'Seriennummer', width: 18, value: (d) => d.serialNumber },
   { header: 'Hersteller', width: 16, value: (d) => labels.known(d.manufacturer) },
@@ -64,6 +66,7 @@ export const exportColumns = (labels: ExportLabels, tenant: string | null): Colu
 ];
 
 export interface BiosExportLabels {
+  text: (message: MessageRef) => string;
   known: (value: string) => string;
   status: (item: DeviceBios) => string;
   severity: (item: DeviceBios) => string;
@@ -86,7 +89,7 @@ export const biosExportColumns = (labels: BiosExportLabels, tenant: string | nul
   { header: 'Tage seit Veröffentlichung', width: 13, value: (item) => ageInDays(item.latest?.date ?? null, today) },
   { header: 'Schweregrad (Lenovo)', width: 16, value: labels.severity },
   { header: 'BIOS-Status', width: 26, value: labels.status },
-  { header: 'Hinweis', width: 60, value: (item) => item.note },
+  { header: 'Hinweis', width: 60, value: (item) => item.note && labels.text(item.note) },
   { header: 'Letzte Synchronisierung', width: 22, value: ({ device }) => device.lastSync },
   { header: 'Lenovo-Support', width: 60, value: labels.supportUrl },
   { header: 'Intune-Geräte-ID', width: 38, value: ({ device }) => device.id },

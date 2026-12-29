@@ -4,6 +4,7 @@ import { biosExportColumns, exportColumns, exportRows, toCsv, type Cell, type Ex
 import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
 import { FILTER_KEYS, type ViewState } from '../domain/view';
+import type { I18n } from '../i18n/i18n';
 import type { ExportFormat } from './FilterBar';
 import {
   BIOS_LABELS,
@@ -24,7 +25,8 @@ import {
   versionLabelOf,
 } from './labels';
 
-const LABELS: ExportLabels = {
+const labelsOf = (context: ExportContext): ExportLabels => ({
+  text: (message) => context.i18n.text(message),
   known: orUnknown,
   os: (device) => osLabel(device.osFamily),
   version: versionLabelOf,
@@ -35,13 +37,14 @@ const LABELS: ExportLabels = {
   edition: (device) => EDITION_LABELS[device.edition],
   companySource: (device) => COMPANY_SOURCE_LABELS[device.companySource],
   ownership: (device) => OWNERSHIP_LABELS[device.ownership] ?? 'Unbekannt',
-};
+});
 
 interface ExportContext {
   state: ViewState;
   tenantName: string | null;
   refreshedAt: Date | null;
   demo: boolean;
+  i18n: I18n;
 }
 
 function describe({ state, tenantName, refreshedAt, demo }: ExportContext, count: number, notes: [string, string][]): [string, string][] {
@@ -63,7 +66,7 @@ function describe({ state, tenantName, refreshedAt, demo }: ExportContext, count
 
 /** Both lists are expected to be filtered and sorted. */
 export function exportDevices(format: ExportFormat, devices: readonly Device[], context: ExportContext): Promise<void> {
-  const columns = exportColumns(LABELS, context.tenantName);
+  const columns = exportColumns(labelsOf(context), context.tenantName);
   const about = describe(context, devices.length, [
     ['Hinweis zur KB', 'Aus Build und Revision abgeleitet. Intune liefert kein vollständiges Inventar.'],
     ['Hinweis zum Update-Risiko', 'Vom Dashboard berechnet, keine Bewertung von Microsoft Defender.'],
@@ -73,6 +76,7 @@ export function exportDevices(format: ExportFormat, devices: readonly Device[], 
 
 export function exportBios(format: ExportFormat, items: readonly DeviceBios[], catalog: BiosCatalog | null, context: ExportContext): Promise<void> {
   const labels = {
+    text: context.i18n.text,
     known: orUnknown,
     status: ({ status, pending }: DeviceBios) => (status ? BIOS_LABELS[status].label : pending ? 'Noch nicht geprüft' : 'Lenovo-Katalog nicht verfügbar'),
     severity: (item: DeviceBios) => {
