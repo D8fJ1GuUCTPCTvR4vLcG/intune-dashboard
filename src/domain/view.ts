@@ -12,7 +12,10 @@ export type ListKey = (typeof LIST_KEYS)[number];
 /** Filters of the BIOS view only, because the other views must not wait for BIOS data. */
 export const BIOS_KEYS = ['bios', 'severity', 'machine'] as const;
 export type BiosKey = (typeof BIOS_KEYS)[number];
-export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS] as const;
+/** Filters of the apps view only. */
+export const APP_KEYS = ['publisher'] as const;
+export type AppKey = (typeof APP_KEYS)[number];
+export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS, ...APP_KEYS] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 export const SEVERITY_KEYS = ['critical', 'recommended', 'optional', 'unknown'] as const;
@@ -22,19 +25,25 @@ export const SORT_KEYS = ['name', 'company', 'user', 'build', 'months', 'sync', 
 export type SortKey = (typeof SORT_KEYS)[number];
 export const BIOS_SORT_KEYS = ['name', 'company', 'user', 'model', 'machine', 'serial', 'installed', 'latest', 'released', 'severity', 'bios', 'sync'] as const;
 export type BiosSortKey = (typeof BIOS_SORT_KEYS)[number];
+export const APP_SORT_KEYS = ['app', 'publisher', 'versions', 'newest', 'share', 'installations'] as const;
+export type AppSortKey = (typeof APP_SORT_KEYS)[number];
 export const PAGE_SIZES = [25, 50, 100, 250] as const;
 
 export interface ViewState extends Record<FilterKey, string[]> {
   q: string;
   sync: 'any' | 'stale' | 'active';
   unsupported: boolean;
-  sort: SortKey | BiosSortKey;
+  /** Search for apps. "q" searches devices. */
+  app: string;
+  /** Only apps with several versions. */
+  several: boolean;
+  sort: SortKey | BiosSortKey | AppSortKey;
   descending: boolean;
   page: number;
   size: number;
 }
 
-export const VIEWS = ['overview', 'patches', 'bios', 'alerts', 'permissions'] as const;
+export const VIEWS = ['overview', 'patches', 'bios', 'apps', 'alerts', 'permissions'] as const;
 export type View = (typeof VIEWS)[number];
 
 export interface Route {
@@ -55,26 +64,46 @@ const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [],
 /** Filters that a click on a tile, chart or alert sets. Company, search, sorting and paging stay. */
 export const noDrillDown = () => ({ ...NO_LISTS, sync: 'any', unsupported: false }) satisfies Partial<ViewState>;
 
+/** Everything that restricts the devices. */
+export const noDeviceFilters = () => ({ ...noDrillDown(), company: [], q: '' }) satisfies Partial<ViewState>;
+/** Everything that restricts the apps. */
+export const noAppFilters = () => ({ publisher: [], app: '', several: false }) satisfies Partial<ViewState>;
 /** Everything that "reset filters" clears. */
-export const noFilters = () => ({ ...noDrillDown(), company: [], q: '' }) satisfies Partial<ViewState>;
+export const noFilters = () => ({ ...noDeviceFilters(), ...noAppFilters() }) satisfies Partial<ViewState>;
+
+/** Views with the same table keep its order and page. */
+export const tableOf = (view: View): 'devices' | 'bios' | 'apps' => (view === 'bios' || view === 'apps' ? view : 'devices');
+
+const DEFAULT_SORT = {
+  devices: { sort: 'risk', descending: true },
+  bios: { sort: 'bios', descending: false },
+  apps: { sort: 'installations', descending: true },
+} as const;
 
 export const defaultState = (view: View = 'overview'): ViewState => ({
   ...noFilters(),
-  ...(view === 'bios' ? { sort: 'bios', descending: false } : { sort: 'risk', descending: true }),
+  ...DEFAULT_SORT[tableOf(view)],
   page: 1,
   size: 50,
 });
 
-const sortKeysOf = (view: View): readonly ViewState['sort'][] => (view === 'bios' ? BIOS_SORT_KEYS : SORT_KEYS);
-const filterKeysOf = (view: View): readonly FilterKey[] => (view === 'bios' ? FILTER_KEYS : LIST_KEYS);
+const TABLE_KEYS: Record<ReturnType<typeof tableOf>, { sort: readonly ViewState['sort'][]; filters: readonly FilterKey[] }> = {
+  devices: { sort: SORT_KEYS, filters: LIST_KEYS },
+  bios: { sort: BIOS_SORT_KEYS, filters: [...LIST_KEYS, ...BIOS_KEYS] },
+  apps: { sort: APP_SORT_KEYS, filters: [...LIST_KEYS, ...APP_KEYS] },
+};
+const sortKeysOf = (view: View) => TABLE_KEYS[tableOf(view)].sort;
+const filterKeysOf = (view: View) => TABLE_KEYS[tableOf(view)].filters;
 
+/** Whether the devices are restricted. */
 export const isFiltered = (state: ViewState): boolean =>
-  FILTER_KEYS.some((key) => state[key].length > 0) || state.q.trim() !== '' || state.sync !== 'any' || state.unsupported;
+  [...LIST_KEYS, ...BIOS_KEYS].some((key) => state[key].length > 0) || state.q.trim() !== '' || state.sync !== 'any' || state.unsupported;
+export const filtersApps = (state: ViewState): boolean => state.publisher.length > 0 || state.app.trim() !== '' || state.several;
 
 export const toggle = (list: readonly string[], value: string): string[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
-const CAN_BE_UNKNOWN: readonly FilterKey[] = SNAPSHOT_KEYS;
+const CAN_BE_UNKNOWN: readonly FilterKey[] = [...SNAPSHOT_KEYS, ...APP_KEYS];
 
 const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   status: PATCH_LEVELS,
@@ -114,6 +143,10 @@ export function parseHash(hash: string): Route {
   const sync = params.get('sync');
   if (sync === 'stale' || sync === 'active') state.sync = sync;
   state.unsupported = params.get('unsupported') === '1';
+  if (view === 'apps') {
+    state.app = params.get('app') ?? '';
+    state.several = params.get('several') === '1';
+  }
   state.sort = sortKeysOf(view).find((key) => key === params.get('sort')) ?? state.sort;
   state.descending = params.has('dir') ? params.get('dir') === 'desc' : state.descending;
   const page = Number(params.get('page'));
@@ -131,7 +164,11 @@ export function formatHash(view: View, state: ViewState): string {
   if (state.q) params.set('q', state.q);
   if (state.sync !== 'any') params.set('sync', state.sync);
   if (state.unsupported) params.set('unsupported', '1');
-  // The BIOS table has other columns, so its order does not carry over.
+  if (view === 'apps') {
+    if (state.app) params.set('app', state.app);
+    if (state.several) params.set('several', '1');
+  }
+  // The tables have different columns, so the order does not carry over.
   if (sortKeysOf(view).includes(state.sort)) {
     if (state.sort !== base.sort) params.set('sort', state.sort);
     if (state.descending !== base.descending) params.set('dir', state.descending ? 'desc' : 'asc');

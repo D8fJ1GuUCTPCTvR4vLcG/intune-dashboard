@@ -8,7 +8,9 @@ import { createPatchEvaluator } from '../domain/patch';
 import { aggregate, localDay, type Snapshot } from '../domain/snapshots';
 import type { RawDevice, ReleaseCatalog } from '../domain/types';
 import { DEMO_ALERTS } from './alerts';
+import { createDemoApps } from './apps';
 import { createDemoBiosReader, demoBiosCatalog, demoLenovo, isDemoLenovo } from './bios';
+import { random } from './random';
 
 const DAY = 86_400_000;
 const HISTORY_DAYS = 60;
@@ -56,17 +58,6 @@ const LAGS: [number, number, number][] = [
 ];
 const COMPLIANCE = ['compliant', 'compliant', 'compliant', 'compliant', 'compliant', 'compliant', 'noncompliant', 'inGracePeriod', 'unknown'];
 const THREATS = ['secured', 'secured', 'secured', 'secured', 'secured', 'secured', 'lowSeverity', 'mediumSeverity', 'highSeverity', 'activated'];
-
-/** Small deterministic generator (mulberry32), so that the demo looks the same on every visit. */
-function random(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let value = Math.imul(state ^ (state >>> 15), 1 | state);
-    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-    return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 interface DemoDevice {
   raw: RawDevice;
@@ -168,6 +159,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     alerts: () => Promise.resolve({ items: alerts, truncated: false }),
     biosCatalog: () => Promise.resolve(demoBiosCatalog(now)),
     biosVersion: (deviceId, { signal }) => readBios(deviceId, signal),
+    ...createDemoApps(devices.map((device) => device.raw)),
     history: {
       load: async () => {
         if (cleared) return [];

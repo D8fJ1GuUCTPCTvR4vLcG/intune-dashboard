@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { FILTER_KEYS, isFiltered, noFilters, type FilterKey, type ViewState } from '../domain/view';
+import { APP_KEYS, BIOS_KEYS, isFiltered, LIST_KEYS, noAppFilters, noFilters, type FilterKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
 import { usePopup } from './components';
@@ -23,7 +23,7 @@ function moveFocus(event: KeyboardEvent) {
   next.focus();
 }
 
-/** Values of a filter with the number of devices. */
+/** Values of a filter with the number of devices or apps. */
 export type OptionsOf = (key: FilterKey) => [string, number][];
 
 interface MultiSelectProps {
@@ -35,7 +35,7 @@ interface MultiSelectProps {
   picker?: string;
 }
 
-function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProps) {
+export function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const { open, setOpen, root, button } = usePopup();
@@ -106,7 +106,17 @@ function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProp
 
 const DEBOUNCE_MS = 150;
 
-function SearchBox({ value, update, results }: { value: string; update: Update; results: number }) {
+interface SearchBoxProps {
+  value: string;
+  results: number;
+  label: string;
+  placeholder: string;
+  /** Examples of the search syntax. */
+  help: ComponentChildren[];
+  onSearch: (query: string) => void;
+}
+
+export function SearchBox({ value, results, label, placeholder, help: examples, onSearch }: SearchBoxProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [text, setText] = useState(value);
@@ -138,7 +148,7 @@ function SearchBox({ value, update, results }: { value: string; update: Update; 
   const write = (next: string, delay: number) => {
     setText(next);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => update({ q: next }), delay);
+    timer.current = setTimeout(() => onSearch(next), delay);
   };
   return (
     <div class="search" ref={root} onFocusOut={(event) => !root.current?.contains(event.relatedTarget as Node | null) && setHelp(false)}>
@@ -146,9 +156,9 @@ function SearchBox({ value, update, results }: { value: string; update: Update; 
       <input
         ref={input}
         type="search"
-        aria-label={t('search.label')}
+        aria-label={label}
         aria-describedby="search-help"
-        placeholder={t('search.placeholder')}
+        placeholder={placeholder}
         value={text}
         onInput={(event) => write(event.currentTarget.value, DEBOUNCE_MS)}
         onFocus={() => setHelp(true)}
@@ -184,16 +194,16 @@ function SearchBox({ value, update, results }: { value: string; update: Update; 
       <div id="search-help" class={help && !text ? 'popover search-help' : 'sr-only'}>
         {t('search.help.intro')}
         <ul>
-          <li>{i18n.rich('search.help.words')}</li>
-          <li>{i18n.rich('search.help.fields')}</li>
-          <li>{i18n.rich('search.help.phrase')}</li>
+          {examples.map((example, index) => (
+            <li key={index}>{example}</li>
+          ))}
         </ul>
       </div>
     </div>
   );
 }
 
-function ShareButton() {
+export function ShareButton() {
   const { t } = useI18n();
   const [message, setMessage] = useState<'share.copied' | 'share.manual' | null>(null);
   useEffect(() => {
@@ -225,7 +235,8 @@ export type ExportFormat = 'xlsx' | 'csv-semicolon' | 'csv-comma';
 /** The CSV variant that fits the regional format comes first. */
 const exportFormats = ({ listSeparator }: I18n): ExportFormat[] => ['xlsx', ...(listSeparator === ';' ? (['csv-semicolon', 'csv-comma'] as const) : (['csv-comma', 'csv-semicolon'] as const))];
 
-function ExportMenu({ count, onExport }: { count: number; onExport: (format: ExportFormat) => void }) {
+/** The text says what the file will contain. */
+export function ExportMenu({ text, disabled, onExport }: { text: string; disabled: boolean; onExport: (format: ExportFormat) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { open, setOpen, root, button } = usePopup();
@@ -236,12 +247,12 @@ function ExportMenu({ count, onExport }: { count: number; onExport: (format: Exp
       </button>
       {open && (
         <div class="popover menu end" role="group" aria-label={t('exportMenu.label')}>
-          <p>{t('exportMenu.selection', { count })}</p>
+          <p>{text}</p>
           {exportFormats(i18n).map((format) => (
             <button
               key={format}
               type="button"
-              disabled={count === 0}
+              disabled={disabled}
               onClick={() => {
                 setOpen(false);
                 button.current?.focus();
@@ -271,19 +282,26 @@ function Chip({ label, value, onRemove }: { label: string; value?: string; onRem
   );
 }
 
-function Chips({ state, update }: { state: ViewState; update: Update }) {
+/** Active filters of the devices or of the apps. */
+export function Chips({ of, state, update }: { of: 'devices' | 'apps'; state: ViewState; update: Update }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const chips: ComponentChildren[] = FILTER_KEYS.flatMap((key) =>
+  const keys: readonly FilterKey[] = of === 'apps' ? APP_KEYS : [...LIST_KEYS, ...BIOS_KEYS];
+  const chips: ComponentChildren[] = keys.flatMap((key) =>
     state[key].map((value) => (
       <Chip key={`${key}:${value}`} label={t(FILTER_LABELS[key])} value={filterValueLabel(i18n, key, value)} onRemove={() => update({ [key]: state[key].filter((item) => item !== value) })} />
     )),
   );
+  if (of === 'apps') {
+    if (state.app.trim()) chips.push(<Chip key="app" label={t('filter.appQuery')} value={state.app} onRemove={() => update({ app: '' })} />);
+    if (state.several) chips.push(<Chip key="several" label={t('filter.several')} onRemove={() => update({ several: false })} />);
+  } else {
   if (state.q.trim()) chips.push(<Chip key="q" label={t('filter.query')} value={state.q} onRemove={() => update({ q: '' })} />);
   if (state.sync !== 'any') {
     chips.push(<Chip key="sync" label={state.sync === 'stale' ? t('filter.stale') : t('filter.recent')} onRemove={() => update({ sync: 'any' })} />);
   }
   if (state.unsupported) chips.push(<Chip key="unsupported" label={t('filter.unsupported')} onRemove={() => update({ unsupported: false })} />);
+  }
   return (
     <ul class="chips" aria-label={t('filter.active')}>
       {chips}
@@ -291,7 +309,7 @@ function Chips({ state, update }: { state: ViewState; update: Update }) {
         <button
           type="button"
           class="linkbtn"
-          onClick={() => update(noFilters())}
+          onClick={() => update(of === 'apps' ? noAppFilters() : noFilters())}
         >
           {t('filter.reset')}
         </button>
@@ -301,7 +319,7 @@ function Chips({ state, update }: { state: ViewState; update: Update }) {
 }
 
 interface FilterBarProps {
-  /** Filters behind the button "Weitere Filter". */
+  /** Filters behind the button "More filters". */
   more: readonly FilterKey[];
   optionsOf: OptionsOf;
   state: ViewState;
@@ -311,25 +329,32 @@ interface FilterBarProps {
 }
 
 export function FilterBar({ more, optionsOf, state, update, results, onExport }: FilterBarProps) {
-  const { t } = useI18n();
+  const { t, rich } = useI18n();
   const [open, setOpen] = useState(false);
   const active = more.reduce((sum, key) => sum + state[key].length, 0);
   return (
     <div class="filterbar" role="search" aria-label={t('filter.label')}>
       <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker={t('filter.allCompanies')} />
-      <SearchBox value={state.q} update={update} results={results} />
+      <SearchBox
+        value={state.q}
+        results={results}
+        label={t('search.label')}
+        placeholder={t('search.placeholder')}
+        help={[rich('search.help.words'), rich('search.help.fields'), rich('search.help.phrase')]}
+        onSearch={(q) => update({ q })}
+      />
       <button type="button" class="btn" aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
         <Icon name="filter" /> {t('filter.more')}
         {active > 0 && <span class="count-badge">{active}</span>}
       </button>
       <ShareButton />
-      <ExportMenu count={results} onExport={onExport} />
+      <ExportMenu text={t('exportMenu.selection', { count: results })} disabled={results === 0} onExport={onExport} />
       <div id="more-filters" class="more" hidden={!open}>
         {more.map((key) => (
           <MultiSelect key={key} name={key} optionsOf={optionsOf} state={state} update={update} />
         ))}
       </div>
-      {isFiltered(state) && <Chips state={state} update={update} />}
+      {isFiltered(state) && <Chips of="devices" state={state} update={update} />}
     </div>
   );
 }

@@ -32,18 +32,21 @@ export interface SearchTerm {
   negate: boolean;
 }
 
-export function parseSearch(query: string): SearchTerm[] {
+export function parseSearch(query: string, aliases: ReadonlyMap<string, SearchField> = ALIASES): SearchTerm[] {
   const terms: SearchTerm[] = [];
   for (const match of query.matchAll(/(-?)(?:([\p{L}\d_]+):)?(?:"([^"]*)"?|(\S+))/gu)) {
     const qualifier = match[2]?.toLowerCase();
     const text = (match[3] ?? match[4] ?? '').toLowerCase();
-    const field = (qualifier && ALIASES.get(qualifier)) ?? null;
+    const field = (qualifier && aliases.get(qualifier)) ?? null;
     // Text with a colon that is no known field, such as "10:30", is searched as it is.
     const value = qualifier && !field ? `${qualifier}:${text}` : text;
     if (value) terms.push({ value, field: field || null, negate: match[1] === '-' });
   }
   return terms;
 }
+
+/** The same syntax for lists without named fields. */
+export const parseWords = (query: string): SearchTerm[] => parseSearch(query, new Map());
 
 const cache = new WeakMap<Device, Record<SearchField, string>>();
 

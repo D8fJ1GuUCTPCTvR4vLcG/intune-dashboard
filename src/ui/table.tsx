@@ -9,7 +9,7 @@ export interface SortColumn<K extends ViewState['sort']> {
   descendingFirst?: boolean;
 }
 
-export function SortHeader<K extends ViewState['sort']>({ column, state, update }: { column: SortColumn<K>; state: ViewState; update: Update }) {
+export function SortHeader<K extends ViewState['sort']>({ column, state, update }: { column: SortColumn<K>; state: Pick<ViewState, 'sort' | 'descending'>; update: Update }) {
   const { t } = useI18n();
   const { key, label, descendingFirst = false } = column;
   const { sort, descending } = state;
@@ -23,13 +23,22 @@ export function SortHeader<K extends ViewState['sort']>({ column, state, update 
   );
 }
 
-/** Paging of the table in the card with the ID "devices". */
-export function Pager({ total, page, pages, size, update }: { total: number; page: number; pages: number; size: number; update: Update }) {
+interface PagerProps {
+  total: number;
+  page: number;
+  pages: number;
+  size: number;
+  update: Update;
+  /** ID of the element that holds the table. */
+  anchor?: string;
+}
+
+export function Pager({ total, page, pages, size, update, anchor = 'devices' }: PagerProps) {
   const { t } = useI18n();
   const first = (page - 1) * size;
   const turn = (next: number) => {
     update({ page: next });
-    document.getElementById('devices')?.scrollIntoView();
+    document.getElementById(anchor)?.scrollIntoView();
   };
   return (
     <nav class="pager" aria-label={t('pager.label')}>

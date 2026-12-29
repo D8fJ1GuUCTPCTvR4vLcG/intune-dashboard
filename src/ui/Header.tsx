@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Account } from '../auth/service';
 import type { DashboardData } from '../data/useDashboard';
-import { formatHash, VIEWS, type View, type ViewState } from '../domain/view';
+import { formatHash, tableOf, VIEWS, type View, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { usePopup } from './components';
 import { Icon } from './icons';
@@ -77,7 +77,7 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
       {demo ? <span class="badge mock">{t('header.demo')}</span> : <span class="badge live">{t('header.live')}</span>}
       <nav class="nav" aria-label={t('header.nav')}>
         {VIEWS.filter((item) => !demo || item !== 'permissions').map((item) => (
-          <a key={item} href={formatHash(item, (item === 'bios') === (view === 'bios') ? state : { ...state, page: 1 })} aria-current={item === view ? 'page' : undefined}>
+          <a key={item} href={formatHash(item, tableOf(item) === tableOf(view) ? state : { ...state, page: 1 })} aria-current={item === view ? 'page' : undefined}>
             {t(`view.${item}`)}
             {item === 'alerts' && openAlerts > 0 && (
               <span class="count-badge" title={t('header.openAlerts.hint', { count: openAlerts })}>

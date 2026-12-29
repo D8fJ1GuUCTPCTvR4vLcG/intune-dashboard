@@ -4,6 +4,7 @@ import type { Feature } from '../auth/scopes';
 import type { AuthService } from '../auth/service';
 import { isOutdated } from '../data/releases';
 import type { DataSource } from '../data/source';
+import { useApps } from '../data/useApps';
 import { useBios } from '../data/useBios';
 import { useDashboard } from '../data/useDashboard';
 import { assessBios, isLenovo } from '../domain/bios';
@@ -12,6 +13,7 @@ import type { Device } from '../domain/types';
 import { filterDevices, filterKey, filterOptions, formatHash, parseHash, sortDevices, type FilterKey, type SnapshotKey } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { PlainKey } from '../i18n/types';
+import { AppsView } from './AppsView';
 import { BiosView } from './BiosView';
 import { CatalogDialog } from './CatalogDialog';
 import { Card, Empty, ProblemMessage, Skeletons, type HandlersFor } from './components';
@@ -67,6 +69,8 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const lenovoIds = useMemo(() => lenovo.map((device) => device.id), [lenovo]);
   const bios = useBios(source, lenovoIds, onBios && !data.devices.loading, selected && isLenovo(selected) ? selected.id : null);
   const { readings } = bios;
+  const onApps = view === 'apps';
+  const apps = useApps(source, onApps && !data.waitingForConsent);
   const biosCatalog = bios.catalog.data;
   const biosAll = useMemo(() => (onBios ? lenovo.map((device) => assessBios(device, readings.get(device.id), biosCatalog)) : []), [onBios, lenovo, readings, biosCatalog]);
   const biosItems = useMemo(() => filterBios(biosAll, filters), [biosAll, filters]);
@@ -91,10 +95,12 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
 
   const { refresh: refreshDevices } = data;
   const { reset: resetBios } = bios;
+  const { reset: resetApps } = apps;
   const refresh = useCallback(() => {
     resetBios();
+    resetApps();
     refreshDevices();
-  }, [resetBios, refreshDevices]);
+  }, [resetBios, resetApps, refreshDevices]);
   const report = useCallback((error: unknown) => setNotice(authMessage(classifyAuthError(error)).text), []);
   const handlers = useCallback<HandlersFor>(
     (feature) => ({
@@ -135,7 +141,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
       )}
       <div class="app">
         <Header data={{ ...data, refresh }} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
-        {all && onDashboard && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
+        {all && onDashboard && !onApps && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
         <main id="main" tabIndex={-1}>
           {notice && (
             <div class="banner" role="alert">
@@ -178,6 +184,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           {all && all.length > 0 && onBios && (
             <BiosView bios={bios} all={biosAll} items={biosItems} filters={filters} state={state} update={update} handlers={{ ...handlers('core'), retry: bios.retry }} onSelect={setSelected} />
           )}
+          {onApps && <AppsView apps={apps} all={all} state={state} update={update} handlers={handlers('core')} onSelect={setSelected} />}
           {view === 'alerts' && (
             <SecurityView data={data} devices={devices} threatDevices={filterDevices(all ?? [], { ...state, threat: [] })} state={state} update={update} handlers={handlers} onSelect={setSelected} />
           )}

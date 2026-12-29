@@ -91,16 +91,33 @@ export function RiskBar({ kpis, state, update }: { kpis: Kpis; state: ViewState;
   );
 }
 
-export function Tile({ label, tone, value, foot, pressed, onClick }: { label: string; tone?: Tone; value: string; foot: ComponentChildren; pressed: boolean; onClick: () => void }) {
-  return (
-    <button type="button" class="tile" aria-pressed={pressed} onClick={onClick}>
+interface TileProps {
+  label: string;
+  tone?: Tone;
+  value: string;
+  foot: ComponentChildren;
+  pressed?: boolean;
+  /** Without it the tile only shows its figure. */
+  onClick?: () => void;
+}
+
+export function Tile({ label, tone, value, foot, pressed = false, onClick }: TileProps) {
+  const content = (
+    <>
       <span class="label">
         {tone && <StatusIcon tone={tone} />}
         {label}
       </span>
       <span class="value num">{value}</span>
       <span class="foot">{foot}</span>
+    </>
+  );
+  return onClick ? (
+    <button type="button" class="tile" aria-pressed={pressed} onClick={onClick}>
+      {content}
     </button>
+  ) : (
+    <div class="tile">{content}</div>
   );
 }
 

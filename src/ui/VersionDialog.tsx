@@ -1,0 +1,172 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { toProblem } from '../data/problems';
+import type { AppsData, VersionDevice } from '../data/useApps';
+import type { Loadable } from '../data/useDashboard';
+import type { App, AppVersion } from '../domain/apps';
+import type { Device } from '../domain/types';
+import { paginate, sortItems, type SortKey, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
+import { Dialog, Empty, ProblemMessage, type ProblemHandlers } from './components';
+import { fullBuild, orNotSpecified, orUnknown, versionLabelOf } from './labels';
+import { Pager, SortHeader, type SortColumn } from './table';
+
+interface Row {
+  id: string;
+  name: string;
+  /** Null if the device list does not contain the device. */
+  device: Device | null;
+}
+
+type DeviceColumn = Extract<SortKey, 'name' | 'company' | 'user' | 'build' | 'sync'>;
+
+const COLUMNS: SortColumn<DeviceColumn>[] = [
+  { key: 'name', label: 'field.device' },
+  { key: 'company', label: 'field.company' },
+  { key: 'user', label: 'field.user' },
+  { key: 'build', label: 'field.windowsVersion', descendingFirst: true },
+  { key: 'sync', label: 'field.lastSync', descendingFirst: true },
+];
+
+const SORT_VALUE: Record<DeviceColumn, (row: Row) => string | number | null> = {
+  name: (row) => row.name || null,
+  company: ({ device }) => device?.company || null,
+  user: ({ device }) => device?.user || device?.upn || null,
+  build: ({ device }) => device?.build || null,
+  sync: ({ device }) => (device?.lastSync ? Date.parse(device.lastSync) : null),
+};
+
+function DeviceRows({ rows, onSelect }: { rows: Row[]; onSelect: (device: Device) => void }) {
+  const i18n = useI18n();
+  const { t, compare } = i18n;
+  const [view, setView] = useState<Pick<ViewState, 'sort' | 'descending' | 'page' | 'size'>>({ sort: 'name', descending: false, page: 1, size: 50 });
+  const { sort, descending } = view;
+  const update = (patch: Partial<ViewState>) => setView({ ...view, page: 1, ...patch });
+  const sorted = useMemo(() => sortItems(rows, SORT_VALUE[sort as DeviceColumn], descending, (row) => row.name, compare), [rows, sort, descending, compare]);
+  const page = paginate(sorted, view.page, view.size);
+  return (
+    <>
+      <div class="table-wrap" tabIndex={0} role="region" aria-label={t('apps.devices.table')} id="app-devices">
+        <table class="devices">
+          <thead>
+            <tr>
+              {COLUMNS.map((column) => (
+                <SortHeader key={column.key} column={column} state={view} update={update} />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {page.items.map(({ id, name, device }) =>
+              device ? (
+                <tr key={id} onClick={() => !window.getSelection()?.toString() && onSelect(device)}>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      class="device-name"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelect(device);
+                      }}
+                    >
+                      {orUnknown(i18n, name)}
+                    </button>
+                  </th>
+                  <td>{orUnknown(i18n, device.company)}</td>
+                  <td>{device.user || device.upn || <span class="muted">{t('value.noPrimaryUser')}</span>}</td>
+                  <td>
+                    {versionLabelOf(i18n, device)}
+                    <div class="sub">{fullBuild(i18n, device.build)}</div>
+                  </td>
+                  <td>
+                    <span class={device.stale ? 'alarm' : ''}>{i18n.relative(device.lastSync)}</span>
+                    <div class="sub">{i18n.dateTime(device.lastSync)}</div>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={id} class="static">
+                  <th scope="row">{orUnknown(i18n, name)}</th>
+                  <td colSpan={COLUMNS.length - 1} class="muted">
+                    {t('apps.devices.notListed')}
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
+      <Pager total={rows.length} page={page.page} pages={page.pages} size={view.size} update={update} anchor="app-devices" />
+    </>
+  );
+}
+
+interface VersionDialogProps {
+  app: App;
+  version: AppVersion;
+  readDevices: AppsData['readDevices'];
+  /** Loaded devices, or null as long as there are none. */
+  all: Device[] | null;
+  handlers: ProblemHandlers;
+  onSelect: (device: Device) => void;
+  onClose: () => void;
+}
+
+/** Devices with one version of an app. */
+export function VersionDialog({ app, version, readDevices, all, handlers, onSelect, onClose }: VersionDialogProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const [devices, setDevices] = useState<Loadable<VersionDevice[]>>({ loading: true, data: null, problem: null });
+  const [throttledSeconds, setThrottled] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const { entryIds } = version;
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setDevices({ loading: true, data: null, problem: null });
+    readDevices(entryIds, { signal, onThrottle: (seconds) => !signal.aborted && setThrottled(seconds) })
+      .then(
+        (data) => !signal.aborted && setDevices({ loading: false, data, problem: null }),
+        (error: unknown) => !signal.aborted && setDevices({ loading: false, data: null, problem: toProblem(error, 'core') }),
+      )
+      .finally(() => !signal.aborted && setThrottled(null));
+    return () => controller.abort();
+  }, [readDevices, entryIds, attempt]);
+
+  const rows = useMemo(() => {
+    const known = new Map(all?.map((device) => [device.id, device]));
+    return devices.data?.map(({ id, deviceName }): Row => {
+      const device = known.get(id) ?? null;
+      return { id, name: device?.name ?? deviceName ?? '', device };
+    });
+  }, [devices.data, all]);
+  const listed = rows?.filter((row) => row.device).length ?? 0;
+  return (
+    <Dialog kind="modal" title={t('apps.versionTitle', { app: orNotSpecified(i18n, app.name), version: orNotSpecified(i18n, version.version) })} onClose={onClose}>
+      <p class="note">{t('apps.devices.tenant')}</p>
+      {devices.loading && (
+        <p class="empty" role="status">
+          {throttledSeconds === null ? t('app.devicesLoading') : t('app.throttled', { count: throttledSeconds })}
+        </p>
+      )}
+      {devices.problem && <ProblemMessage problem={devices.problem} handlers={{ ...handlers, retry: () => setAttempt(attempt + 1) }} />}
+      {rows && (
+        <>
+          <dl class="counts">
+            <div>
+              <dt>{t('apps.devices.reported')}</dt>
+              <dd class="num">{i18n.number(version.installations)}</dd>
+            </div>
+            <div>
+              <dt>{t('apps.devices.received')}</dt>
+              <dd class="num">{i18n.number(rows.length)}</dd>
+            </div>
+            <div>
+              <dt>{t('apps.devices.listed')}</dt>
+              <dd class="num">{i18n.number(listed)}</dd>
+            </div>
+          </dl>
+          {(rows.length !== version.installations || listed !== rows.length) && <p class="note">{t('apps.devices.differ')}</p>}
+          {rows.length === 0 ? <Empty>{t('apps.devices.none')}</Empty> : <DeviceRows rows={rows} onSelect={onSelect} />}
+        </>
+      )}
+    </Dialog>
+  );
+}

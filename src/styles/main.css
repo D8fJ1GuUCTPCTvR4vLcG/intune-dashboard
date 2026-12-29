@@ -210,6 +210,9 @@ button.tile:hover { border-color: var(--border-strong); background: color-mix(in
 .meter { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; display: flex; gap: 2px; margin-top: 8px; }
 .status-icon { width: 14px; height: 14px; flex: none; }
 
+/* Four equal tiles */
+.grid-kpi.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
 /* Status colours. They never stand alone: an icon and a label always go with them. */
 .good { --tone: var(--good); }
 .warning { --tone: var(--warning); }
@@ -307,6 +310,24 @@ button.hbar:hover { background: var(--surface-hover); }
 .ages dt { font-size: 12px; color: var(--text-2); }
 .ages dd { font-size: 24px; font-weight: 650; line-height: 1.2; }
 
+/* Apps view */
+main > .filterbar { margin-bottom: 4px; }
+.btn input[type='checkbox'] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.banner.scope { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.devices.apps .device-name { display: inline-flex; gap: 6px; align-items: flex-start; white-space: normal; min-width: 200px; }
+.devices.apps .device-name svg { flex: none; margin-top: 3px; transform: rotate(-90deg); }
+.devices.apps .open .device-name svg { transform: none; }
+.devices.apps td:nth-child(2) { white-space: normal; min-width: 130px; }
+.devices tbody .detail, .devices tbody .static { cursor: default; }
+.devices tbody .detail:hover > *, .devices tbody .static:hover > * { background: none; }
+.meter .bar { background: var(--series-1); }
+/* Stays in view while a wide table scrolls. */
+.versions { position: sticky; left: 10px; display: grid; gap: 8px; width: min(760px, calc(100vw - 76px)); padding: 2px 0 8px 10px; }
+.versions .hbar { grid-template-columns: minmax(100px, 200px) 1fr 170px; }
+.counts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 12px 0; }
+.counts dt { font-size: 12px; color: var(--text-2); }
+.counts dd { font-size: 20px; font-weight: 650; }
+
 /* Alerts */
 .alerts { display: grid; gap: 8px; }
 .alert { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); text-align: start; width: 100%; }
@@ -375,6 +396,7 @@ dialog .content { padding: 16px 18px 24px; }
   .tile.hero { grid-column: 1 / -1; grid-row: auto; }
 }
 @media (max-width: 900px) {
+  .grid-kpi.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-kpi.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-kpi.even > :first-child { grid-column: 1 / -1; }
 }

@@ -77,7 +77,11 @@ export const FILTER_LABELS: Record<FilterKey, PlainKey> = {
   bios: 'field.biosStatus',
   severity: 'field.biosSeverity',
   machine: 'field.machineType',
+  publisher: 'field.publisher',
 };
+
+/** Version or publisher of an app. Intune often states none. */
+export const orNotSpecified = ({ t }: I18n, value: string): string => value || t('value.notSpecified');
 
 /** Name or value for display. Missing ones are neutral in the data. */
 export const orUnknown = ({ t }: I18n, value: string): string => value || t('value.unknown');
@@ -107,6 +111,8 @@ export function filterValueLabel(i18n: I18n, key: FilterKey, value: string): str
       return biosSeverityStatus(i18n, value as SeverityKey).label;
     case 'machine':
       return value === NO_MACHINE_TYPE ? i18n.t('filter.noMachineType') : value;
+    case 'publisher':
+      return orNotSpecified(i18n, value);
     case 'month':
       return monthLabel(i18n, value);
     case 'version':
