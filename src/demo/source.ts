@@ -125,7 +125,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
         return Array.from({ length: HISTORY_DAYS }, (_, index): Snapshot => {
           const time = now - (HISTORY_DAYS - 1 - index) * DAY;
           const date = localDay(new Date(time));
-          const context = { evaluate: createPatchEvaluator(releases, date), companies, skus, now };
+          const context = { evaluate: createPatchEvaluator(releases, date), releasesKnown: true, companies, skus, now };
           const rows = devices.map((device) => toDevice({ ...device.raw, osVersion: osVersionOn(device, releases, time) }, context));
           return { tenantId: TENANT, date, rows: aggregate(rows) };
         });

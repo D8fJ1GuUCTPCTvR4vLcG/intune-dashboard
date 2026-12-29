@@ -1,3 +1,5 @@
+import type { UpdateRisk } from './risk';
+
 export type SupportEnd = string | null;
 
 export interface Release {
@@ -35,8 +37,13 @@ export type PatchLevel = (typeof PATCH_LEVELS)[number];
 
 export type OsFamily = 'Windows 11' | 'Windows 10' | 'Andere';
 
-export const RISK_LEVELS = ['high', 'medium', 'low', 'none', 'unknown'] as const;
-export type RiskLevel = (typeof RISK_LEVELS)[number];
+/** Threat state that a Mobile Threat Defense partner reports to Intune. */
+export const THREAT_LEVELS = ['high', 'medium', 'low', 'none', 'unknown'] as const;
+export type ThreatLevel = (typeof THREAT_LEVELS)[number];
+
+/** Update risk calculated by this app. */
+export const UPDATE_RISK_LEVELS = ['low', 'medium', 'high', 'critical'] as const;
+export type UpdateRiskLevel = (typeof UPDATE_RISK_LEVELS)[number];
 
 export type CompanySource = 'user' | 'category' | 'none';
 
@@ -94,12 +101,14 @@ export interface Device {
   latestBuild: string | null;
   latestKb: string | null;
   compliance: string;
-  risk: RiskLevel;
+  threat: ThreatLevel;
   threatState: string;
   lastSync: string | null;
   daysSinceSync: number | null;
   /** No sync for more than STALE_DAYS days, or never. */
   stale: boolean;
+  /** Null without release data, because the patch level is then unknown for every device. */
+  updateRisk: UpdateRisk | null;
 }
 
 export type AlertSeverity = 'high' | 'medium' | 'low' | 'informational' | 'unknown';

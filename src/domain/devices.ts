@@ -1,18 +1,19 @@
 import { resolveCompany } from './company';
 import { resolveEdition } from './edition';
 import type { PatchEvaluator } from './patch';
-import { riskFromThreatState } from './risk';
+import { computeUpdateRisk, STALE_DAYS } from './risk';
+import { threatLevel } from './threat';
 import type { Device, RawDevice } from './types';
 
 const MISSING = 'Unbekannt';
 /** Intune reports year 1 for devices that never synced. */
 const validDate = (value: string | null | undefined) => (value && !value.startsWith('0001') ? value : null);
 
-export const STALE_DAYS = 14;
 const DAY = 86_400_000;
 
 export interface DeviceContext {
   evaluate: PatchEvaluator;
+  releasesKnown: boolean;
   companies: ReadonlyMap<string, string>;
   skus: ReadonlyMap<string, number>;
   /** Current time in milliseconds. */
@@ -24,12 +25,12 @@ function daysSince(value: string | null, now: number): number | null {
   return Number.isNaN(time) ? null : Math.max(0, Math.floor((now - time) / DAY));
 }
 
-export function toDevice(raw: RawDevice, { evaluate, companies, skus, now }: DeviceContext): Device {
+export function toDevice(raw: RawDevice, { evaluate, releasesKnown, companies, skus, now }: DeviceContext): Device {
   const edition = resolveEdition(skus.get(raw.id));
   const patch = evaluate(raw.osVersion, edition);
   const lastSync = validDate(raw.lastSyncDateTime);
   const daysSinceSync = daysSince(lastSync, now);
-  return {
+  const device = {
     id: raw.id,
     entraDeviceId: raw.azureADDeviceId ?? '',
     name: raw.deviceName?.trim() || MISSING,
@@ -55,10 +56,11 @@ export function toDevice(raw: RawDevice, { evaluate, companies, skus, now }: Dev
     latestBuild: patch.latestBuild,
     latestKb: patch.latestKb,
     compliance: raw.complianceState ?? 'unknown',
-    risk: riskFromThreatState(raw.partnerReportedThreatState),
+    threat: threatLevel(raw.partnerReportedThreatState),
     threatState: raw.partnerReportedThreatState ?? 'unknown',
     lastSync,
     daysSinceSync,
     stale: daysSinceSync === null || daysSinceSync > STALE_DAYS,
   };
+  return { ...device, updateRisk: releasesKnown ? computeUpdateRisk(device) : null };
 }

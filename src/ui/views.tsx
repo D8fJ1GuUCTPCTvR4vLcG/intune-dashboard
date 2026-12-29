@@ -5,7 +5,7 @@ import { ALERT_DAYS, ALERT_LIMIT } from '../graph/endpoints';
 import { formatHash, isFiltered, type Filters } from '../domain/filters';
 import { monthIndex } from '../domain/patch';
 import { trendPoints } from '../domain/trend';
-import { PATCH_LEVELS, RISK_LEVELS, type AlertSeverity, type AlertStatus, type Device, type SecurityAlert } from '../domain/types';
+import { PATCH_LEVELS, THREAT_LEVELS, type AlertSeverity, type AlertStatus, type Device, type SecurityAlert } from '../domain/types';
 import { BarList, SegmentBar, TrendChart, type Bar } from './charts';
 import { Card, Empty, Loading, ProblemMessage, StatTile, StatusBadge, type ProblemHandlers } from './components';
 import {
@@ -16,7 +16,7 @@ import {
   formatNumber,
   formatPercent,
   PATCH_LABELS,
-  RISK_LABELS,
+  THREAT_LEVEL_LABELS,
   SEVERITY_LABELS,
 } from './labels';
 
@@ -44,7 +44,7 @@ function countBy<T>(items: readonly T[], key: (item: T) => string | null): Map<s
 }
 
 const isOpen = (alert: SecurityAlert) => alert.status !== 'resolved';
-const hasRisk = (devices: Device[]) => devices.some((device) => device.risk !== 'unknown');
+const hasRisk = (devices: Device[]) => devices.some((device) => device.threat !== 'unknown');
 
 const PatchSegments = ({ devices }: { devices: Device[] }) => {
   const counts = countBy(devices, (device) => device.patchLevel);
@@ -61,7 +61,7 @@ export function Overview({ data, devices, alerts, filters, handlers }: ViewProps
   const counts = countBy(devices, (device) => device.patchLevel);
   const current = counts.get('current') ?? 0;
   const outdated = (counts.get('behind1') ?? 0) + (counts.get('behind2') ?? 0) + (counts.get('behind3plus') ?? 0);
-  const highRisk = devices.filter((device) => device.risk === 'high').length;
+  const highRisk = devices.filter((device) => device.threat === 'high').length;
   const patchesKnown = data.catalog.data !== null;
   const riskKnown = hasRisk(devices);
   return (
@@ -303,8 +303,8 @@ export function Trend({ data, filters, demo }: ViewProps & { demo: boolean }) {
 }
 
 export function Risk({ devices, onSelect }: ViewProps & { onSelect: (device: Device) => void }) {
-  const counts = countBy(devices, (device) => device.risk);
-  const risky = devices.filter((device) => device.risk === 'high' || device.risk === 'medium').sort((a, b) => RISK_LEVELS.indexOf(a.risk) - RISK_LEVELS.indexOf(b.risk));
+  const counts = countBy(devices, (device) => device.threat);
+  const risky = devices.filter((device) => device.threat === 'high' || device.threat === 'medium').sort((a, b) => THREAT_LEVELS.indexOf(a.threat) - THREAT_LEVELS.indexOf(b.threat));
   return (
     <Card title="Geräterisiko" note={RISK_SOURCE}>
       {devices.length === 0 ? (
@@ -313,7 +313,7 @@ export function Risk({ devices, onSelect }: ViewProps & { onSelect: (device: Dev
         <Empty>Kein Gerät meldet einen Bedrohungsstatus. Dafür muss Defender for Endpoint oder ein anderer Anbieter in Intune verbunden und lizenziert sein.</Empty>
       ) : (
         <>
-          <SegmentBar label="Geräte je Risikostufe" segments={RISK_LEVELS.map((level) => ({ key: level, status: RISK_LABELS[level], count: counts.get(level) ?? 0 }))} />
+          <SegmentBar label="Geräte je Risikostufe" segments={THREAT_LEVELS.map((level) => ({ key: level, status: THREAT_LEVEL_LABELS[level], count: counts.get(level) ?? 0 }))} />
           <h3>Geräte mit hohem oder mittlerem Risiko</h3>
           {risky.length === 0 ? (
             <p class="note">Keine</p>
@@ -321,7 +321,7 @@ export function Risk({ devices, onSelect }: ViewProps & { onSelect: (device: Dev
             <ul class="plain columns">
               {risky.slice(0, 100).map((device) => (
                 <li key={device.id}>
-                  <StatusBadge status={RISK_LABELS[device.risk]} />{' '}
+                  <StatusBadge status={THREAT_LEVEL_LABELS[device.threat]} />{' '}
                   <button type="button" class="link" onClick={() => onSelect(device)}>
                     {device.name}
                   </button>{' '}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { toCsv } from '../domain/csv';
 import { localDay } from '../domain/snapshots';
-import { PATCH_LEVELS, RISK_LEVELS, type Device, type SecurityAlert } from '../domain/types';
+import { PATCH_LEVELS, THREAT_LEVELS, type Device, type SecurityAlert } from '../domain/types';
 import { Card, Empty, StatusBadge } from './components';
 import {
   ALERT_STATUS_LABELS,
@@ -14,7 +14,7 @@ import {
   formatNumber,
   OWNERSHIP_LABELS,
   PATCH_LABELS,
-  RISK_LABELS,
+  THREAT_LEVEL_LABELS,
   SEVERITY_LABELS,
   THREAT_LABELS,
 } from './labels';
@@ -36,14 +36,14 @@ const COLUMNS: Column[] = [
   { key: 'month', label: 'Patchmonat', text: (d) => formatMonth(d.patchMonth), sort: (d) => d.patchMonth ?? '' },
   { key: 'kb', label: 'KB (abgeleitet)', text: (d) => d.kb ?? '–' },
   { key: 'compliance', label: 'Konformität', text: (d) => complianceStatus(d.compliance).label },
-  { key: 'risk', label: 'Risiko (Intune)', text: (d) => RISK_LABELS[d.risk].label, sort: (d) => RISK_LEVELS.indexOf(d.risk) },
+  { key: 'risk', label: 'Risiko (Intune)', text: (d) => THREAT_LEVEL_LABELS[d.threat].label, sort: (d) => THREAT_LEVELS.indexOf(d.threat) },
   { key: 'sync', label: 'Letzte Synchronisierung', text: (d) => formatDateTime(d.lastSync), sort: (d) => d.lastSync ?? '' },
 ];
 
 const BADGES: Record<string, (device: Device) => (typeof PATCH_LABELS)['current']> = {
   level: (d) => PATCH_LABELS[d.patchLevel],
   compliance: (d) => complianceStatus(d.compliance),
-  risk: (d) => RISK_LABELS[d.risk],
+  risk: (d) => THREAT_LEVEL_LABELS[d.threat],
 };
 
 function download(devices: Device[]) {
@@ -179,7 +179,7 @@ export function DeviceDialog({ device, alerts, onClose }: { device: Device; aler
     ['Patchmonat', formatMonth(device.patchMonth)],
     ['Installiertes Update (abgeleitet)', device.kb ? `${device.kb} vom ${formatDate(device.kbDate)}` : 'Nicht ableitbar'],
     ['Konformität', <StatusBadge key="compliance" status={complianceStatus(device.compliance)} />],
-    ['Risiko (Intune-Bedrohungsstatus)', `${RISK_LABELS[device.risk].label} – ${THREAT_LABELS[device.threatState] ?? 'Nicht gemeldet'}`],
+    ['Risiko (Intune-Bedrohungsstatus)', `${THREAT_LEVEL_LABELS[device.threat].label} – ${THREAT_LABELS[device.threatState] ?? 'Nicht gemeldet'}`],
     ['Letzte Synchronisierung', formatDateTime(device.lastSync)],
   ];
   return (

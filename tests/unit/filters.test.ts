@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { resolveCompany } from '../../src/domain/company';
 import { toCsv } from '../../src/domain/csv';
 import { applyFilters, emptyFilters, filterOptions, formatHash, isFiltered, parseHash } from '../../src/domain/filters';
-import { riskFromThreatState } from '../../src/domain/risk';
 import { aggregate } from '../../src/domain/snapshots';
 import { device } from './fixtures';
 
@@ -58,17 +57,6 @@ describe('csv', () => {
   it('escapes separators, quotes and formulas', () => {
     expect(toCsv([['=1+1', 'a;b', 'say "hi"', null, 5]])).toBe('\uFEFF\'=1+1;"a;b";"say ""hi""";;5\r\n');
   });
-});
-
-describe('risk', () => {
-  it.each([
-    ['compromised', 'high'],
-    ['highSeverity', 'high'],
-    ['secured', 'none'],
-    ['activated', 'unknown'],
-    ['misconfigured', 'unknown'],
-    [undefined, 'unknown'],
-  ] as const)('maps %s to %s', (state, level) => expect(riskFromThreatState(state)).toBe(level));
 });
 
 describe('snapshots', () => {

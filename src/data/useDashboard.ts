@@ -132,7 +132,7 @@ export function useDashboard(source: DataSource, consentedFeatures: Feature[]): 
         if (devices && catalog && devices.length > 0) {
           const today = localDay(new Date());
           const evaluate = createPatchEvaluator(catalog, today);
-          const context = { evaluate, companies: companies ?? new Map<string, string>(), skus: skus ?? new Map<string, number>(), now: Date.now() };
+          const context = { evaluate, releasesKnown: true, companies: companies ?? new Map<string, string>(), skus: skus ?? new Map<string, number>(), now: Date.now() };
           const rows = devices.map((device) => toDevice(device, context));
           await source.history.save({ tenantId: source.tenantId, date: today, rows: aggregate(rows) });
         }
@@ -157,7 +157,7 @@ export function useDashboard(source: DataSource, consentedFeatures: Feature[]): 
   const devices = useMemo<Device[] | null>(() => {
     if (!raw.devices.data || enriching || editionPending || catalogPending) return null;
     const evaluate = createPatchEvaluator(raw.catalog.data, localDay(new Date()));
-    const context = { evaluate, companies: raw.companies.data ?? new Map<string, string>(), skus: raw.skus.data ?? new Map<string, number>(), now: Date.now() };
+    const context = { evaluate, releasesKnown: raw.catalog.data !== null, companies: raw.companies.data ?? new Map<string, string>(), skus: raw.skus.data ?? new Map<string, number>(), now: Date.now() };
     return raw.devices.data.map((device) => toDevice(device, context));
   }, [raw.devices.data, raw.catalog.data, raw.companies.data, raw.skus.data, enriching, editionPending, catalogPending]);
 

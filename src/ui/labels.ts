@@ -1,5 +1,5 @@
 import type { FilterKey, View } from '../domain/filters';
-import type { AlertSeverity, AlertStatus, CompanySource, Edition, PatchLevel, RiskLevel } from '../domain/types';
+import type { AlertSeverity, AlertStatus, CompanySource, Edition, PatchLevel, ThreatLevel } from '../domain/types';
 
 /** Status colours always appear together with the icon and the label. */
 export interface Status {
@@ -16,7 +16,7 @@ export const PATCH_LABELS: Record<PatchLevel, Status> = {
   unknown: { label: 'Unbekannt', tone: 'neutral', icon: '?' },
 };
 
-export const RISK_LABELS: Record<RiskLevel, Status> = {
+export const THREAT_LEVEL_LABELS: Record<ThreatLevel, Status> = {
   high: { label: 'Hoch', tone: 'critical', icon: '✕' },
   medium: { label: 'Mittel', tone: 'serious', icon: '‼' },
   low: { label: 'Niedrig', tone: 'warning', icon: '!' },

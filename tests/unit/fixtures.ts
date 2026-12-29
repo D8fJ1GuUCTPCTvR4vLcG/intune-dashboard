@@ -59,10 +59,11 @@ export const device = (values: Partial<Device>): Device => ({
   latestBuild: '26100.610',
   latestKb: 'KB9000610',
   compliance: 'compliant',
-  risk: 'none',
+  threat: 'none',
   threatState: 'secured',
   lastSync: '2026-06-29T08:00:00Z',
   daysSinceSync: 1,
   stale: false,
+  updateRisk: { score: 0, level: 'low', reasons: [] },
   ...values,
 });
