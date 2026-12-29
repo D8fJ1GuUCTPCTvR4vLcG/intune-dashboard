@@ -75,6 +75,8 @@ export const COMPANY_SOURCE_LABELS: Record<CompanySource, string> = {
   none: 'Keine Quelle',
 };
 
+export const OWNERSHIP_LABELS: Record<string, string> = { company: 'Unternehmen', personal: 'Privat' };
+
 export const FILTER_LABELS: Record<FilterKey, string> = {
   company: 'Firma',
   version: 'Windows-Version',

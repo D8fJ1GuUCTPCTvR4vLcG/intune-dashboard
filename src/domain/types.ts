@@ -46,6 +46,8 @@ export interface RawDevice {
   userPrincipalName?: string | null;
   manufacturer?: string | null;
   model?: string | null;
+  serialNumber?: string | null;
+  managedDeviceOwnerType?: string | null;
   operatingSystem?: string | null;
   osVersion?: string | null;
   complianceState?: string | null;
@@ -65,6 +67,9 @@ export interface Device {
   companySource: CompanySource;
   manufacturer: string;
   model: string;
+  serialNumber: string;
+  /** company, personal or unknown. */
+  ownership: string;
   /** For example "24H2 (Windows 11)". */
   featureVersion: string;
   /** For example "26100.4652". */

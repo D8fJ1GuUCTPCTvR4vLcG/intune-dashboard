@@ -10,6 +10,8 @@ const DEVICE_FIELDS = [
   'userPrincipalName',
   'manufacturer',
   'model',
+  'serialNumber',
+  'managedDeviceOwnerType',
   'operatingSystem',
   'osVersion',
   'complianceState',

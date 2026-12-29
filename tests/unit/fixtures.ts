@@ -42,6 +42,8 @@ export const device = (values: Partial<Device>): Device => ({
   companySource: 'user',
   manufacturer: 'Fabrikam',
   model: 'Model',
+  serialNumber: 'SN-1',
+  ownership: 'company',
   featureVersion: '24H2 (Windows 11)',
   build: '26100.600',
   edition: 'enterprise',

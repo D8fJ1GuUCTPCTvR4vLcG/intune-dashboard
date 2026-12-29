@@ -25,6 +25,8 @@ export function toDevice(
     ...resolveCompany(raw.userId ? companies.get(raw.userId) : null, raw.deviceCategoryDisplayName),
     manufacturer: raw.manufacturer?.trim() || MISSING,
     model: raw.model?.trim() || MISSING,
+    serialNumber: raw.serialNumber?.trim() ?? '',
+    ownership: raw.managedDeviceOwnerType ?? 'unknown',
     featureVersion: patch.featureVersion,
     build: patch.build,
     edition,
