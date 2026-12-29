@@ -18,6 +18,7 @@
     "check": "node scripts/check.mjs",
     "test:e2e": "playwright test",
     "releases:update": "node scripts/fetch-releases.mjs",
+    "bios:update": "node scripts/fetch-lenovo-bios.mjs",
     "version:check": "node scripts/version.mjs check"
   },
   "devDependencies": {

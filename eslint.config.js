@@ -27,7 +27,7 @@ export default tseslint.config(
   {
     files: ['**/*.{js,mjs}'],
     languageOptions: { globals: Object.fromEntries(
-        ['process', 'console', 'URL', 'fetch', 'AbortSignal'].map((name) => [name, 'readonly']),
+        ['process', 'console', 'URL', 'fetch', 'AbortSignal', 'setTimeout'].map((name) => [name, 'readonly']),
       ) },
   },
 );

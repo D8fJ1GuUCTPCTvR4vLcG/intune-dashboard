@@ -10,3 +10,4 @@ playwright-report/
 *.local
 *.log
 .DS_Store
+.cache/
