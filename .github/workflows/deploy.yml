@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Refreshes the Windows release data, which browsers cannot read from Microsoft directly.
+  # Refreshes the Windows release data and the Lenovo BIOS data, which browsers cannot read from their sources.
   schedule:
     - cron: '17 5 * * *'
   workflow_dispatch:
@@ -77,6 +77,17 @@ jobs:
       - run: npm ci
       - name: Refresh Windows release data
         run: npm run releases:update || echo "::warning::Release data could not be refreshed. The committed data and its date are used."
+      # Keeps Lenovo's catalogs between runs, so that only changes are downloaded, and the last valid result.
+      - uses: actions/cache@v6
+        with:
+          path: .cache
+          key: lenovo-bios-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lenovo-bios-
+      - name: Refresh Lenovo BIOS data
+        # The script stops earlier on its own. An outage at Lenovo must never block a deployment.
+        timeout-minutes: 25
+        continue-on-error: true
+        run: npm run bios:update || echo "::warning::Lenovo BIOS data could not be refreshed. The last valid data and its date are used."
       - name: Build
         env:
           VITE_ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
