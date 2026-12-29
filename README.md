@@ -202,7 +202,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 ## Test status
 
 - **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
-- **Manual, 2026-12-29:** a tenant administrator confirmed the sign-in on the live site with a real account. The redesign did not change sign-in, but it was not checked again with a real tenant.
+- **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36).
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations
