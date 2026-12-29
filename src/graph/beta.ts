@@ -1,4 +1,5 @@
-// All beta dependencies. v1.0 offers neither value. Everything else works without them.
+// All beta dependencies. v1.0 offers none of these values. Everything else works without them.
+import type { RawApp } from '../domain/apps';
 import { graphGet, graphList, type GraphOptions } from './client';
 
 /** skuNumber tells Home/Pro, Enterprise and LTSC apart, which have different support ends. */
@@ -21,4 +22,13 @@ export async function fetchBiosVersion(id: string, options: GraphOptions): Promi
     options,
   );
   return hardwareInformation?.systemManagementBIOSVersion ?? null;
+}
+
+/**
+ * Apps that Intune detected on one device. The relationship managedDevice/detectedApps only exists in beta.
+ * DeviceManagementManagedDevices.Read.All is enough.
+ */
+export async function fetchDeviceApps(id: string, options: GraphOptions): Promise<RawApp[]> {
+  const { items } = await graphList<RawApp>(`/beta/deviceManagement/managedDevices/${encodeURIComponent(id)}/detectedApps`, options);
+  return items;
 }

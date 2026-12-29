@@ -1,4 +1,5 @@
 import type { RawAlert } from '../domain/alerts';
+import type { RawApp } from '../domain/apps';
 import type { RawDevice } from '../domain/types';
 import { GraphError, graphGet, graphList, type GraphOptions, type Page } from './client';
 
@@ -44,6 +45,32 @@ export async function fetchDevices(options: GraphOptions, onProgress: (count: nu
     result = await load({});
   }
   return result.items.filter((device) => device.operatingSystem?.toLowerCase() === 'windows');
+}
+
+/**
+ * "Discovered apps" of the whole tenant, one entry per version. Requires DeviceManagementManagedDevices.Read.All.
+ * The reference names no query parameters for this list, so it is read as it is.
+ */
+export async function fetchDetectedApps(options: GraphOptions, onProgress: (count: number) => void): Promise<RawApp[]> {
+  const { items } = await graphList<RawApp>('/v1.0/deviceManagement/detectedApps', options, {
+    onPage: (_, total) => {
+      onProgress(total);
+      return undefined;
+    },
+  });
+  return items;
+}
+
+/** Devices on which Intune detected one entry of "Discovered apps". */
+export async function fetchAppDevices(entryId: string, options: GraphOptions): Promise<Pick<RawDevice, 'id' | 'deviceName'>[]> {
+  const path = `/v1.0/deviceManagement/detectedApps/${encodeURIComponent(entryId)}/managedDevices`;
+  try {
+    return (await graphList<RawDevice>(query(path, { $select: 'id,deviceName' }), options)).items;
+  } catch (error) {
+    // The reference does not guarantee $select here. Without it the answer is only larger.
+    if (!(error instanceof GraphError) || error.kind !== 'badRequest') throw error;
+    return (await graphList<RawDevice>(path, options)).items;
+  }
 }
 
 const USERS_PER_FILTER = 15;
