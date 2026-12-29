@@ -115,7 +115,7 @@ function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps)
                       ? t('security.notInIntune', { hosts: alert.hosts.join(', ') })
                       : '–',
                   orUnknown(i18n, alert.product),
-                  i18n.dateTime(alert.created),
+                  <span key="created" class="nowrap">{i18n.dateTime(alert.created)}</span>,
                 ],
               };
             })}

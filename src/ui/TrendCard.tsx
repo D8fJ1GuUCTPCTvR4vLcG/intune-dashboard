@@ -31,7 +31,7 @@ export function TrendCard({ data, state, update, demo }: { data: DashboardData; 
       rows={[...days].reverse().map((day) => ({
         key: day.date,
         cells: [
-          i18n.date(day.date),
+          <span key="date" class="nowrap">{i18n.date(day.date)}</span>,
           ...PATCH_LEVELS.map((level) => (level === 'behind2' && day.legacy ? t('trend.twoOrMore', { number: figure(day.behind2) }) : figure(day[level]))),
           figure(day.unsupported),
           figure(day.stale),

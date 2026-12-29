@@ -26,7 +26,7 @@ function row(i18n: I18n, version: WindowsVersion, today: string) {
       <span key="name" class="nowrap">{`${version.product} ${version.version}`}</span>,
       version.build,
       latest ? `${version.build}.${latest.revision}` : '–',
-      latest ? <span key="date">{i18n.date(latest.date)} <span class="muted">({type ? i18n.t(type) : latest.type})</span></span> : '–',
+      latest ? <span key="date" class="nowrap">{i18n.date(latest.date)} <span class="muted">({type ? i18n.t(type) : latest.type})</span></span> : '–',
       latest?.kb ? <ExternalLink key="kb" href={kbUrl(latest.kb)}>{latest.kb}</ExternalLink> : '–',
       <End key="consumer" end={support.consumer} today={today} />,
       <End key="enterprise" end={support.enterprise} today={today} />,

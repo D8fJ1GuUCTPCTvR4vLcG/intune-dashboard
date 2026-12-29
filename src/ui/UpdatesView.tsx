@@ -88,8 +88,8 @@ export function UpdatesView({ catalog, devices, buildDevices, state, update }: U
                 <ExternalLink key="kb" href={kbUrl(item.kb)}>
                   {item.kb}
                 </ExternalLink>,
-                item.month ? monthLabel(i18n, item.month) : '–',
-                i18n.date(item.date),
+                <span key="month" class="nowrap">{item.month ? monthLabel(i18n, item.month) : '–'}</span>,
+                <span key="date" class="nowrap">{i18n.date(item.date)}</span>,
                 [...item.builds].sort().join(', '),
                 i18n.number(item.count),
               ],

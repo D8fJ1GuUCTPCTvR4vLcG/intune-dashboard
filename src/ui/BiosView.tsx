@@ -129,7 +129,7 @@ function ModelCard({ items, state, update, today }: { items: DeviceBios[]; state
               </button>,
               modelName,
               biosName(latest),
-              i18n.date(latest.date),
+              <span key="date" class="nowrap">{i18n.date(latest.date)}</span>,
               ageInDays(latest.date, today) ?? '–',
               <SeverityPill key="severity" item={{ latest }} />,
               i18n.number(devices),

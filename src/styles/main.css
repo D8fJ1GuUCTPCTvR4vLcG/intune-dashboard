@@ -388,7 +388,8 @@ dialog .content { padding: 16px 18px 24px; }
   .nav { width: 100%; order: 5; overflow-x: auto; }
 }
 @media (max-width: 520px) {
-  .header .actions > .small { flex: 1 1 90px; }
+  .header .actions { gap: 8px; }
+  .header .actions > .small { flex: 1 1 70px; }
   .card-head .sub { order: 1; width: 100%; }
   .tile { min-height: 92px; padding: 12px; }
   .tile .value { font-size: 24px; }
