@@ -1,6 +1,6 @@
 # Windows Dashboard (Intune)
 
-A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates and security alerts. The user interface is German.
+A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices and security alerts. The user interface is German.
 
 - **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/>
 - **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/?demo=1> (synthetic data, permanently labelled)
@@ -9,13 +9,14 @@ There is no backend. The browser talks directly to Microsoft Entra ID and Micros
 
 ## Features
 
-The page **Übersicht** shows everything about updates in one place. **Updates** lists derived KBs and builds, **Sicherheit** shows Microsoft security alerts and the Intune threat state, and **Berechtigungen** manages optional permissions.
+The page **Übersicht** shows everything about updates in one place. **Updates** lists derived KBs and builds, **BIOS** compares the BIOS versions of Lenovo devices with Lenovo's catalogs, **Sicherheit** shows Microsoft security alerts and the Intune threat state, and **Berechtigungen** manages optional permissions.
 
 - **Key figures:** share of up-to-date devices, devices one, two, and three or more months behind, devices without a sync for 14 days, Windows 10, unsupported versions, critical update risk.
 - **Charts:** patch level, update risk, trend with a 90 % target, Windows versions, patch months, companies. Every chart has a table view, except the two bars, whose legends already contain all values.
 - **Cross-filtering:** a click on a tile, bar, chart or update alert filters the page. Each element ignores its own filter, so its other values stay visible and selectable.
 - **Update alerts:** rules of this app, for example active devices that are three or more months behind. They are separate from Microsoft security alerts.
 - **Device table and details:** sorting, paging, highlighted search hits; reasons for the update risk, installed and latest KB, end of support, hardware, link to the Intune admin center.
+- **BIOS overview:** status, new releases, latest version per model and a device table with its own filters, see [Lenovo BIOS](#lenovo-bios).
 - **Build catalog:** all versions with their latest build, KB and end-of-support dates.
 - **Export** of the current view as Excel or CSV, created in the browser.
 - **Sharing:** the link contains view, filters, search and sorting. Recipients see the data of their own tenant with their own permissions.
@@ -78,6 +79,7 @@ npm run dev                  # http://localhost:5173/windows-dashboard/
 | `npm run check` | Lint, type check and unit tests in parallel |
 | `npm run test:e2e` | Playwright tests in Chrome, Edge and Firefox against the production build |
 | `npm run releases:update` | Regenerate the Windows release data |
+| `npm run bios:update` | Regenerate the Lenovo BIOS data (first run about four minutes, later runs download changes only) |
 | `npm run build` | Production build in `dist` |
 
 The end-to-end tests use the installed Chrome and Edge, and Playwright's own Firefox build (`npx playwright install firefox`).
@@ -89,7 +91,7 @@ All permissions are delegated Microsoft Graph permissions and allow reading only
 | Permission | Reason | Admin consent | Required role of the user |
 |---|---|---|---|
 | `User.Read` | Sign-in and tenant name | no | none |
-| `DeviceManagementManagedDevices.Read.All` | Windows devices, build, compliance, serial number, ownership, Intune threat state | yes | Intune role that can read managed devices, e.g. *Read Only Operator* |
+| `DeviceManagementManagedDevices.Read.All` | Windows devices, build, compliance, serial number, ownership, Intune threat state, BIOS version | yes | Intune role that can read managed devices, e.g. *Read Only Operator* |
 | `User.Read.All` (optional) | `companyName` of the primary users | yes | Permission to read user profiles |
 | `SecurityAlert.Read.All` (optional) | Security alerts | yes | *Security Reader*, *Global Reader*, *Security Operator* or *Security Administrator* |
 
@@ -108,6 +110,8 @@ Sign-in requests the core permissions only. The optional ones are requested from
 | Alerts (last 180 days, at most 5,000) | Graph v1.0 `GET /security/alerts_v2` | A Microsoft Defender product | State in the widget |
 | Update risk | Calculated in the browser from the values above | – | "–" without release data |
 | Threat state | `partnerReportedThreatState` of the managed device | Defender for Endpoint or another Mobile Threat Defense partner connected to Intune | "Nicht gemeldet" |
+| Installed BIOS version | Graph **beta** `GET /deviceManagement/managedDevices/{id}?$select=hardwareInformation`, one request per Lenovo device | Intune | Status "Abruf fehlgeschlagen" or "Keine BIOS-Daten in Intune" |
+| Latest BIOS versions | Public Lenovo catalogs, see [Lenovo BIOS](#lenovo-bios) | – | Last valid file, with its date |
 | Windows releases | [Windows 11](https://learn.microsoft.com/windows/release-health/windows11-release-information) and [Windows 10](https://learn.microsoft.com/windows/release-health/release-information) release information | – | Last generated file, with its date |
 | Trend | Aggregated daily snapshots in IndexedDB | – | Empty state |
 
@@ -124,6 +128,47 @@ The release pages send no CORS headers, so the browser cannot read them. The wor
 - Revisions missing from the release data are "unknown" and never guessed.
 
 The KB number is **derived** from build and revision. Intune offers no complete inventory of installed updates.
+
+### Lenovo BIOS
+
+The view shows the current state only. It is not part of the update risk, the key figures, the alerts or the trend.
+
+**Installed version.** Intune returns `systemManagementBIOSVersion` only when a single device is read, so the app sends one `GET` request per Lenovo device. This happens only while the view is open, or for one device when its details are opened. At most ten requests run at the same time, far below the [Intune limit](https://learn.microsoft.com/graph/throttling-limits#intune-service-limits) of 2,000 requests in 20 seconds. If Graph throttles, all requests pause. Leaving the view cancels them, and returning continues with the missing devices. Results stay in memory until **Aktualisieren** or the end of the session and are never stored. With 200 ms per answer, 2,000 devices take about 41 seconds.
+
+Devices count as Lenovo clients if their manufacturer is "Lenovo" in any spelling and the model does not contain "ThinkSystem".
+
+**Latest version.** Lenovo's servers send no CORS headers, so the workflow generates `data/lenovo-bios.json` ([`scripts/fetch-lenovo-bios.mjs`](scripts/fetch-lenovo-bios.mjs)):
+
+| Source | Used for |
+|---|---|
+| `download.lenovo.com/cdrt/td/catalogv2.xml` | Machine types, model names, latest version and date |
+| `download.lenovo.com/catalog/<type>_win11.xml` and `_win10.xml` with the linked packages | Severity, BIOS ID, further BIOS families, newer versions |
+| `download.lenovo.com/bsco/public/allModels.json` (BIOS simulator) and the old `cdrt/td/catalog.xml` | Machine types that are missing in the main catalog |
+
+- The workflow knows nothing about a tenant. It always processes all known machine types.
+- If the two catalogs differ, the newer version counts. The severity is taken only from the package of exactly this version; otherwise it is "Nicht angegeben". On 2026-12-29, 96.6 % of 3,020 machine types had a severity.
+- Catalogs are requested with at most eight connections and `If-Modified-Since`, and packages only once. They are kept in the Actions cache. Data younger than 20 hours is reused.
+- Incomplete or implausible data is rejected. In this case the workflow warns and deploys the last valid data. The footer shows the date, and data older than seven days is marked as outdated.
+
+**Comparison rules** ([`src/domain/bios.ts`](src/domain/bios.ts)), based on the entries of the catalogs:
+
+1. The machine type is the first four characters of the model, for example `21CB` in `21CBCTO1WW`. Product names are not assigned to a machine type.
+2. The first four characters of a BIOS ID are its family: `N3AET93W (1.58 )` belongs to `N3AE`, `M1XKT63A_1.0.0.3F` to `M1XK`. Many machine types have several families. The entry of the installed family is used, and versions of different families are never compared.
+3. Within a family, the two characters after the family decide. After `99` comes `A0`. If one side has no ID, the numbers are compared part by part, so `1.10` is newer than `1.9`. A plain number is only compared if the machine type has a single family.
+4. The second part of `M1XKT63A_1.0.0.3F` repeats the counter in another notation and is ignored. The version of the embedded controller is ignored, too.
+
+| Status | Meaning |
+|---|---|
+| Aktuell | Same version as the catalog, or newer (with a note) |
+| Veraltet | Demonstrably older |
+| Nicht vergleichbar | Unknown format, other family, or ambiguous |
+| Modell nicht im Katalog | No machine type in the model, or no BIOS data from Lenovo |
+| Keine BIOS-Daten in Intune | Intune has no value |
+| Abruf fehlgeschlagen | The request for this device failed; it can be repeated |
+
+The percentages refer to assessable devices ("Aktuell" and "Veraltet") only.
+
+**Limits.** Intune refreshes hardware data only [every seven days](https://learn.microsoft.com/intune/device-management/inventory-and-status/device-details), so a recent update can appear late. Lenovo's support page can list a version some days before the catalogs do, and its dates can differ by a few days from those of the catalogs. In a comparison on 2026-12-29, the versions of 21CB, 11JN, 20N3, 21NS and 11JA matched the support page; for 21K5 the page already listed 1.53 while the catalogs still contained 1.52.
 
 ### Update risk
 
@@ -171,10 +216,10 @@ Not adopted because they need a server, more permissions or several tenants: bac
 ## Architecture
 
 ```
-scripts/      build version, release data generator, CSP
+scripts/      build version, generators for release and BIOS data, CSP
 src/auth/     MSAL redirect flow, admin consent, scopes, error classification
-src/graph/    GET-only client (paging, 429, retries, cancellation), endpoints, beta call
-src/domain/   pure logic: builds, patch level, company, update risk, key figures, alerts, view state, search, export
+src/graph/    GET-only client (paging, 429, retries, cancellation), endpoints, beta calls
+src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, key figures, alerts, view state, search, export
 src/data/     data source interface, dashboard state, IndexedDB history
 src/demo/     synthetic data source
 src/ui/       Preact components
@@ -185,14 +230,14 @@ tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 - **No chart library:** the app needs bars, columns and one line chart. Small HTML/SVG components are accessible, follow the theme and work with the strict CSP without inline styles in the markup.
 - **fflate** (MIT, no dependencies) compresses the Excel file. It is loaded with the first Excel export.
 - **MSAL** (`@azure/msal-browser`) is loaded only when a sign-in is possible, not in demo mode.
-- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section.
+- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data.
 - Every source loads and fails independently. Older data stays visible while a refresh runs or after it failed.
 
 ### Security
 
 - Tokens are kept in `sessionStorage`. Redirects start only after a click, so a failing sign-in cannot loop.
 - The Content Security Policy is a meta tag, because GitHub Pages cannot send custom headers. It allows scripts and styles from the own origin only, and connections to Entra ID and Graph.
-- API data is rendered as text only. CSV and Excel exports neutralize spreadsheet formulas. Links to alerts are limited to Microsoft hosts.
+- API data is rendered as text only. CSV and Excel exports neutralize spreadsheet formulas. Links to alerts are limited to Microsoft hosts, links to BIOS downloads to `pcsupport.lenovo.com`.
 - The Graph client offers no method other than `GET` and refuses paging links to other hosts.
 
 ## Versioning
@@ -204,6 +249,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36).
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
+- **Not yet confirmed with a real tenant:** the BIOS view.
 
 ## Known limitations
 
@@ -211,7 +257,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - `frame-ancestors` is not possible in a CSP meta tag. GitHub Pages therefore offers no protection against embedding the site in a frame.
 - When a filter is active, alerts without a matching Intune device are hidden.
 - An alert is linked by Entra device ID, otherwise by host name if exactly one device has that name.
-- GitHub disables scheduled workflows in public repositories after 60 days without repository activity. The footer then marks the release data as outdated; re-enable the workflow on the **Actions** page.
+- GitHub disables scheduled workflows in public repositories after 60 days without repository activity. The footer then marks the release data and the BIOS data as outdated; re-enable the workflow on the **Actions** page.
 - Only the global Microsoft cloud is supported, not national clouds.
 
 ## Licence
