@@ -4,9 +4,38 @@
   "description": "Read-only dashboard for Windows devices managed by Microsoft Intune",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "prepare": "node scripts/install-hooks.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "node scripts/check.mjs",
+    "test:e2e": "playwright test",
+    "releases:update": "node scripts/fetch-releases.mjs",
     "version:check": "node scripts/version.mjs check"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fake-indexeddb": "^6.2.9",
+    "happy-dom": "^21.0.4",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.79.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "^5.32.0",
+    "preact": "^11.3.0"
   }
 }
