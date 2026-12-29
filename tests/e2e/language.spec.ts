@@ -14,7 +14,7 @@ const BROWSERS = [
   // Not supported, so English with its default format.
   { locale: 'fr-FR', language: 'en', format: 'en-US' },
 ] as const;
-const VIEWS = ['overview', 'patches', 'bios', 'alerts', 'permissions'] as const;
+const VIEWS = ['overview', 'patches', 'bios', 'apps', 'alerts', 'permissions'] as const;
 
 const rows = (page: Page) => page.locator('table.devices tbody tr');
 const open = (page: Page, name: string) => page.locator('.nav').getByRole('link', { name }).click();
@@ -94,6 +94,7 @@ for (const { locale, language, format } of BROWSERS) {
         await open(page, t(`view.${view}`));
         await expect(page).toHaveTitle(t('app.pageTitle', { view: t(`view.${view}`) }));
         if (view === 'bios') await expect(page.locator('.progress')).toHaveCount(0);
+        if (view === 'apps') await expect(page.getByRole('button', { name: 'Test Reader' })).toBeVisible();
         await expect(page.locator('main .card').first()).toBeVisible();
         await check(view);
         for (const button of await page.locator('.toggle-table').all()) await button.click();
@@ -126,7 +127,30 @@ for (const { locale, language, format } of BROWSERS) {
       await rows(page).filter({ hasText: 'TEST-11' }).getByRole('button').click();
       await expect(page.getByRole('dialog')).toContainText(t('details.bios'));
       await check('details with BIOS');
+      await page.getByRole('dialog').getByText(t('details.apps')).click();
+      await expect(page.getByRole('dialog')).toContainText(t('details.apps.none'));
+      await check('details without apps');
       await page.keyboard.press('Escape');
+
+      await page.goto('#/apps?publisher=&publisher=Contoso&app=test&several=1&company=Contoso+GmbH');
+      await page.getByRole('searchbox').focus();
+      await check('app search help');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Test Reader' }).click();
+      await check('versions');
+      await page.getByRole('button', { name: /^1\.10/ }).click();
+      await expect(page.getByRole('dialog')).toContainText(t('apps.devices.differ'));
+      await check('devices of a version');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: t('apps.evaluate', { count: 2 }) }).click();
+      await expect(page.locator('.scope')).toContainText(t('apps.scope.showTenant'));
+      await expect(page.getByText(t('apps.someEmpty', { count: 1 }))).toBeVisible();
+      await check('evaluated devices');
+      await page.locator('.scope').getByRole('button', { name: t('filter.reset') }).click();
+      // The apps of TEST-11 are already known from its details.
+      await expect(page.getByText(t('apps.missing', { count: 10 }))).toBeVisible();
+      await check('incomplete evaluation');
+
       await page.getByRole('button', { name: t('catalog.title') }).click();
       await expect(page.getByRole('dialog').getByRole('table')).toBeVisible();
       await check('catalog');
@@ -233,10 +257,22 @@ test.describe('English', () => {
       for (const view of VIEWS) {
         await open(page, t(`view.${view}`));
         if (view === 'bios') await expect(page.locator('.progress')).toHaveCount(0);
+        if (view === 'apps') {
+          await page.getByRole('button', { name: 'Test Reader' }).click();
+          await check('versions');
+          await page.getByRole('button', { name: /^1\.10/ }).click();
+          await expect(page.getByRole('dialog').getByRole('table')).toBeVisible();
+          await check('devices of a version');
+          await page.keyboard.press('Escape');
+          await page.getByRole('button', { name: t('apps.evaluate', { count: 13 }) }).click();
+          await page.getByText(t('apps.someEmpty', { count: 10 })).click();
+        }
         await check(view);
       }
       await open(page, t('view.overview'));
       await rows(page).first().getByRole('button').click();
+      await page.getByText(t('details.apps')).click();
+      await expect(page.locator('details.section')).toContainText(t('apps.note.gaps'));
       await check('details');
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: t('catalog.title') }).click();
@@ -260,10 +296,22 @@ for (const { locale, language } of BROWSERS.slice(0, 2)) {
         await check('sign-in');
         await page.goto('?demo=1');
         await expect(rows(page).first()).toBeVisible();
-        for (const view of ['patches', 'bios', 'alerts', 'overview'] as const) {
+        for (const view of ['patches', 'bios', 'apps', 'alerts', 'overview'] as const) {
           await open(page, t(`view.${view}`));
           await expect(page.locator('main .card').first()).toBeVisible();
           await check(view);
+          // The current view stays visible in the navigation, which scrolls on small screens.
+          await expect(page.locator('.nav [aria-current]')).toBeInViewport({ ratio: 1 });
+          if (view === 'apps') {
+            await page.getByRole('button', { name: 'Contoso Browser' }).click();
+            await page.locator('.versions .hbar').first().click();
+            await expect(page.getByRole('dialog').getByRole('table')).toBeVisible();
+            await check('devices of a version');
+            await page.keyboard.press('Escape');
+            await page.getByRole('button', { name: t('apps.evaluate', { count: 600 }) }).click();
+            await expect(page.locator('.progress')).toBeVisible();
+            await check('evaluation');
+          }
         }
         await page.getByRole('button', { name: t('language.current', { language: t('language.auto') }) }).click();
         // One row of buttons, also with the longer German texts.

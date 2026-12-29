@@ -91,6 +91,20 @@ export const BIOS_VERSIONS: Record<string, string | null> = {
 const SERVER = device(19, { manufacturer: 'Lenovo', model: 'ThinkSystem SR650' });
 export const manyLenovo = (count: number) => Array.from({ length: count }, (_, index) => lenovo(100 + index, '21ZA000TEST'));
 
+const entry = (id: string, displayName: string, version: string, publisher: string, deviceCount: number, platform = 'windows') => ({ id, displayName, version, publisher, deviceCount, platform, sizeInByte: 0 });
+/** Invented apps. Intune counts one device more for "reader-110" than it lists. */
+export const APPS = [
+  entry('reader-19', 'Test Reader', '1.9', 'Contoso', 2),
+  entry('reader-110', 'Test Reader', '1.10', 'Contoso', 3),
+  entry('tool', 'Test Tool', '5', '', 2),
+  entry('cad-a', 'Test CAD', '2025a', 'Fabrikam', 1),
+  entry('cad-b', 'Test CAD', '2026', 'Fabrikam', 1),
+  entry('mobile', 'Test Mobile', '1', 'Contoso', 7, 'iOS'),
+  entry('other', 'Test Other', '1', 'Contoso', 7, 'unknown'),
+];
+/** Apps of each device. All others report none. */
+export const INSTALLED: Record<string, string[]> = { 'device-1': ['reader-19', 'reader-110', 'tool', 'cad-a'], 'device-2': ['reader-19', 'cad-b'], 'device-4': ['reader-110', 'tool'] };
+
 export interface Reply {
   /** Milliseconds until the answer. */
   delay?: number;
@@ -108,6 +122,11 @@ export interface Scenario {
   beta?: Responder;
   /** Hardware data of one device. The call number counts per device. */
   bios?: Responder;
+  /** Tenant-wide list of apps. */
+  apps?: Responder;
+  /** Devices of one app version, and apps of one device. The call number counts per version or device. */
+  appDevices?: Responder;
+  deviceApps?: Responder;
   /** Null: the file is missing. */
   biosCatalog?: object | null;
   /** Error that the sign-in page returns. */
@@ -129,6 +148,20 @@ export const list = (value: unknown[]): Responder => () => ({ body: { value } })
 export const biosReply: Responder = (url) => ({
   body: { hardwareInformation: { systemManagementBIOSVersion: BIOS_VERSIONS[url.pathname.split('/').at(-1) ?? ''] ?? null } },
 });
+
+/** Two pages. */
+export const appsReply: Responder = (url) =>
+  url.searchParams.has('$skiptoken')
+    ? { body: { value: APPS.slice(4) } }
+    : { body: { value: APPS.slice(0, 4), '@odata.nextLink': `${url.origin}${url.pathname}?$skiptoken=2` } };
+export const appDevicesReply: Responder = (url) => {
+  const id = url.pathname.split('/').at(-2) ?? '';
+  return { body: { value: Object.keys(INSTALLED).filter((name) => INSTALLED[name]?.includes(id)).map((name) => ({ id: name, deviceName: name.replace('device', 'TEST') })) } };
+};
+export const deviceAppsReply: Responder = (url) => {
+  const ids = INSTALLED[url.pathname.split('/').at(-2) ?? ''] ?? [];
+  return { body: { value: APPS.filter(({ id }) => ids.includes(id)) } };
+};
 
 const base64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -210,6 +243,9 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     if (url.pathname === '/beta/deviceManagement/managedDevices') return reply(route, url, 'beta', scenario.beta ?? list(DEVICES.map(({ id }) => ({ id, skuNumber: 4 }))));
     const [, biosDevice] = /^\/beta\/deviceManagement\/managedDevices\/([^/]+)$/.exec(url.pathname) ?? [];
     if (biosDevice) return reply(route, url, biosDevice, scenario.bios ?? biosReply);
+    if (/^\/beta\/deviceManagement\/managedDevices\/[^/]+\/detectedApps$/.test(url.pathname)) return reply(route, url, url.pathname, scenario.deviceApps ?? deviceAppsReply);
+    if (url.pathname === '/v1.0/deviceManagement/detectedApps') return reply(route, url, 'apps', scenario.apps ?? appsReply);
+    if (/^\/v1\.0\/deviceManagement\/detectedApps\/[^/]+\/managedDevices$/.test(url.pathname)) return reply(route, url, url.pathname, scenario.appDevices ?? appDevicesReply);
     if (url.pathname === '/v1.0/deviceManagement/managedDevices') return reply(route, url, 'devices', scenario.devices ?? list(DEVICES));
     if (url.pathname === '/v1.0/users') return reply(route, url, 'users', scenario.users ?? list([1, 2, 3].map((index) => ({ id: userId(index), companyName: index === 2 ? 'Fabrikam AG' : 'Contoso GmbH' }))));
     if (url.pathname === '/v1.0/organization') return reply(route, url, 'organization', list([{ id: TENANT, displayName: 'Testmandant' }]));
@@ -221,7 +257,14 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     return reply(route, url, 'other', error(404, 'NotFound'));
   });
   const graph = () => log.filter(({ url }) => url.hostname === 'graph.microsoft.com');
-  return { log, graph, bios: () => graph().filter(({ url }) => url.pathname.startsWith('/beta/deviceManagement/managedDevices/')) };
+  return {
+    log,
+    graph,
+    bios: () => graph().filter(({ url }) => /^\/beta\/deviceManagement\/managedDevices\/[^/]+$/.test(url.pathname)),
+    /** Requests for app data of the tenant, of versions and of devices. */
+    apps: () => graph().filter(({ url }) => url.pathname.includes('/detectedApps')),
+    deviceApps: () => graph().filter(({ url }) => url.pathname.endsWith('/detectedApps') && url.pathname.startsWith('/beta/')).map(({ url }) => url.pathname.split('/').at(-2) ?? ''),
+  };
 }
 
 export async function signIn(page: Page, path = '', button = 'Mit Microsoft anmelden') {
