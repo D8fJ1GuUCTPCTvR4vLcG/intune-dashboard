@@ -1,6 +1,6 @@
 # Windows Dashboard (Intune)
 
-A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices and security alerts. The user interface is German.
+A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices and security alerts. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
 
 - **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/>
 - **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/?demo=1> (synthetic data, permanently labelled)
@@ -9,7 +9,7 @@ There is no backend. The browser talks directly to Microsoft Entra ID and Micros
 
 ## Features
 
-The page **Übersicht** shows everything about updates in one place. **Updates** lists derived KBs and builds, **BIOS** compares the BIOS versions of Lenovo devices with Lenovo's catalogs, **Sicherheit** shows Microsoft security alerts and the Intune threat state, and **Berechtigungen** manages optional permissions.
+The page **Overview** shows everything about updates in one place. **Updates** lists derived KBs and builds, **BIOS** compares the BIOS versions of Lenovo devices with Lenovo's catalogs, **Security** shows Microsoft security alerts and the Intune threat state, and **Permissions** manages optional permissions. This document uses the English names of the user interface; the [glossary](#glossary) lists the German ones.
 
 - **Key figures:** share of up-to-date devices, devices one, two, and three or more months behind, devices without a sync for 14 days, Windows 10, unsupported versions, critical update risk.
 - **Charts:** patch level, update risk, trend with a 90 % target, Windows versions, patch months, companies. Every chart has a table view, except the two bars, whose legends already contain all values.
@@ -18,25 +18,64 @@ The page **Übersicht** shows everything about updates in one place. **Updates**
 - **Device table and details:** sorting, paging, highlighted search hits; reasons for the update risk, installed and latest KB, end of support, hardware, link to the Intune admin center.
 - **BIOS overview:** status, new releases, latest version per model and a device table with its own filters, see [Lenovo BIOS](#lenovo-bios).
 - **Build catalog:** all versions with their latest build, KB and end-of-support dates.
-- **Export** of the current view as Excel or CSV, created in the browser.
-- **Sharing:** the link contains view, filters, search and sorting. Recipients see the data of their own tenant with their own permissions.
+- **Export** of the current view as Excel or CSV, created in the browser in the active language. CSV is available with commas and with semicolons; the format that fits the regional format comes first. Dates are always exported as ISO values.
+- **Sharing:** the link contains view, filters, search and sorting, but not the language. Recipients see the data of their own tenant with their own permissions.
 
 ### Search
 
-Words are combined with AND, case does not matter. `/` or Ctrl+K moves the focus to the search box.
+Words are combined with AND, case does not matter. `/` or Ctrl+K moves the focus to the search box. German and English field names work in both languages.
 
 | Example | Meaning |
 |---|---|
 | `contoso 24h2` | Both words, in any field |
 | `"Contoso Retail"` | Exact phrase |
-| `-win10`, `-firma:retail` | Exclude |
-| `gerät:BER` (`name`, `device`) | Device name |
-| `benutzer:anna` (`user`, `upn`) | User name or UPN |
-| `firma:contoso` (`company`) | Company |
+| `-win10`, `-company:retail` | Exclude |
+| `device:BER` (`name`, `gerät`) | Device name |
+| `user:anna` (`upn`, `benutzer`) | User name or UPN |
+| `company:contoso` (`firma`) | Company |
 | `build:26100.7` (`os`, `version`) | Build or version |
 | `sn:5CG` (`serial`, `seriennummer`) | Serial number |
 | `kb:5143` | Derived KB |
-| `modell:notebook` (`model`, `hersteller`) | Manufacturer or model |
+| `model:notebook` (`manufacturer`, `modell`, `hersteller`) | Manufacturer or model |
+
+### Languages
+
+The language is chosen in this order:
+
+1. The choice in the language menu (globe icon in the header and on the sign-in and configuration pages). It is stored as `wd.language` in the `localStorage` of the browser. **Automatic (browser)** removes the value.
+2. The first supported language in `navigator.languages`. Only the first part of a language code counts, so `de-AT` is German.
+3. English.
+
+Changing the language takes effect at once, without a reload, a new sign-in or a request to Graph. Numbers and dates use the regional format of the browser for the active language, for example `en-GB`, otherwise `de-DE` or `en-US`.
+
+Not translated: names of companies, devices, users and models, alert titles from Microsoft, KB numbers, permission names, error codes, and values of an API that the app does not know.
+
+Microsoft's sign-in and consent pages use the language that Microsoft selects. The parameter `ui_locales` is not documented for `/authorize` and `/adminconsent` of Microsoft Entra ID, so the app does not send it.
+
+**Adding a language:** copy [`src/i18n/en.ts`](src/i18n/en.ts), translate the texts and add the language to `LANGUAGES` in [`src/i18n/languages.ts`](src/i18n/languages.ts). Detection, menu, formats, plural forms and search field names need no further change. A missing key or a wrong parameter fails the type check. The static texts in `index.html` (description and `noscript`) contain every language.
+
+#### Glossary
+
+| German | English |
+|---|---|
+| Übersicht, Sicherheit, Berechtigungen | Overview, Security, Permissions |
+| Patchstand | Patch level |
+| Aktuell, 1 Monat zurück | Up to date, 1 month behind |
+| Update-Risiko (berechnet) | Update risk (calculated) |
+| Update-Hinweise | Update alerts |
+| Sicherheitsalarme | Security alerts |
+| Bedrohungsstatus | Threat state |
+| Letzte Synchronisierung | Last check-in |
+| Konform, Nicht konform, Toleranzperiode | Compliant, Not compliant, In grace period |
+| Supportende | End of servicing |
+| Außerplanmäßig | Out-of-band |
+| Hauptbenutzer | Primary user |
+| Firma | Company |
+| Mandant | Tenant |
+| Verlauf | Trend |
+| Administratorzustimmung | Admin consent |
+| Veraltet, Nicht vergleichbar, Nicht bewertbar | Outdated, Not comparable, Not assessable |
+| Schweregrad: Kritisch, Empfohlen, Optional | Severity: Critical, Recommended, Optional |
 
 ## Setup
 
@@ -133,7 +172,7 @@ The KB number is **derived** from build and revision. Intune offers no complete 
 
 The view shows the current state only. It is not part of the update risk, the key figures, the alerts or the trend.
 
-**Installed version.** Intune returns `systemManagementBIOSVersion` only when a single device is read, so the app sends one `GET` request per Lenovo device. This happens only while the view is open, or for one device when its details are opened. At most ten requests run at the same time, far below the [Intune limit](https://learn.microsoft.com/graph/throttling-limits#intune-service-limits) of 2,000 requests in 20 seconds. If Graph throttles, all requests pause. Leaving the view cancels them, and returning continues with the missing devices. Results stay in memory until **Aktualisieren** or the end of the session and are never stored. With 200 ms per answer, 2,000 devices take about 41 seconds.
+**Installed version.** Intune returns `systemManagementBIOSVersion` only when a single device is read, so the app sends one `GET` request per Lenovo device. This happens only while the view is open, or for one device when its details are opened. At most ten requests run at the same time, far below the [Intune limit](https://learn.microsoft.com/graph/throttling-limits#intune-service-limits) of 2,000 requests in 20 seconds. If Graph throttles, all requests pause. Leaving the view cancels them, and returning continues with the missing devices. Results stay in memory until **Refresh** or the end of the session and are never stored. With 200 ms per answer, 2,000 devices take about 41 seconds.
 
 Devices count as Lenovo clients if their manufacturer is "Lenovo" in any spelling and the model does not contain "ThinkSystem".
 
@@ -146,7 +185,7 @@ Devices count as Lenovo clients if their manufacturer is "Lenovo" in any spellin
 | `download.lenovo.com/bsco/public/allModels.json` (BIOS simulator) and the old `cdrt/td/catalog.xml` | Machine types that are missing in the main catalog |
 
 - The workflow knows nothing about a tenant. It always processes all known machine types.
-- If the two catalogs differ, the newer version counts. The severity is taken only from the package of exactly this version; otherwise it is "Nicht angegeben". On 2026-12-29, 96.6 % of 3,020 machine types had a severity.
+- If the two catalogs differ, the newer version counts. The severity is taken only from the package of exactly this version; otherwise it is "Not specified". On 2026-12-29, 96.6 % of 3,020 machine types had a severity.
 - Catalogs are requested with at most eight connections and `If-Modified-Since`, and packages only once. They are kept in the Actions cache. Data younger than 20 hours is reused.
 - Incomplete or implausible data is rejected. In this case the workflow warns and deploys the last valid data. The footer shows the date, and data older than seven days is marked as outdated.
 
@@ -159,14 +198,14 @@ Devices count as Lenovo clients if their manufacturer is "Lenovo" in any spellin
 
 | Status | Meaning |
 |---|---|
-| Aktuell | Same version as the catalog, or newer (with a note) |
-| Veraltet | Demonstrably older |
-| Nicht vergleichbar | Unknown format, other family, or ambiguous |
-| Modell nicht im Katalog | No machine type in the model, or no BIOS data from Lenovo |
-| Keine BIOS-Daten in Intune | Intune has no value |
-| Abruf fehlgeschlagen | The request for this device failed; it can be repeated |
+| Up to date | Same version as the catalog, or newer (with a note) |
+| Outdated | Demonstrably older |
+| Not comparable | Unknown format, other family, or ambiguous |
+| Model not in catalog | No machine type in the model, or no BIOS data from Lenovo |
+| No BIOS data in Intune | Intune has no value |
+| Request failed | The request for this device failed; it can be repeated |
 
-The percentages refer to assessable devices ("Aktuell" and "Veraltet") only.
+The percentages refer to assessable devices ("Up to date" and "Outdated") only.
 
 **Limits.** Intune refreshes hardware data only [every seven days](https://learn.microsoft.com/intune/device-management/inventory-and-status/device-details), so a recent update can appear late. Lenovo's support page can list a version some days before the catalogs do, and its dates can differ by a few days from those of the catalogs. In a comparison on 2026-12-29, the versions of 21CB, 11JN, 20N3, 21NS and 11JA matched the support page; for 21K5 the page already listed 1.53 while the catalogs still contained 1.52.
 
@@ -189,11 +228,11 @@ The Defender for Endpoint API (`https://api.security.microsoft.com/api/machines`
 
 ### Company
 
-Intune has no company field. [`src/domain/company.ts`](src/domain/company.ts) uses the primary user's `companyName`, then the Intune device category, then "Unbekannt". The detail view names the source.
+Intune has no company field. [`src/domain/company.ts`](src/domain/company.ts) uses the primary user's `companyName`, then the Intune device category, then "Unknown". The detail view names the source.
 
 ### Trend
 
-No suitable historical Microsoft source was found for this permission set. History starts at the first use in the current browser, and a value exists only for days on which the dashboard was opened. A snapshot contains device counts per company, version, build, manufacturer and patch level, plus the number of unsupported and not synchronized devices, separated by tenant and kept for at most 400 days. It contains no device or user names. **Verlauf löschen** removes it.
+No suitable historical Microsoft source was found for this permission set. History starts at the first use in the current browser, and a value exists only for days on which the dashboard was opened. A snapshot contains device counts per company, version, build, manufacturer and patch level, plus the number of unsupported and not synchronized devices, separated by tenant and kept for at most 400 days. It contains no device or user names. **Delete history** removes it.
 
 Snapshots of versions before 2026.12.29.20 stay unchanged. They did not separate two from three or more months and did not count devices without a sync. These values appear as missing ("–", interrupted line), never as zero.
 
@@ -220,6 +259,7 @@ scripts/      build version, generators for release and BIOS data, CSP
 src/auth/     MSAL redirect flow, admin consent, scopes, error classification
 src/graph/    GET-only client (paging, 429, retries, cancellation), endpoints, beta calls
 src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, key figures, alerts, view state, search, export
+src/i18n/     language detection, dictionaries, number and date formats
 src/data/     data source interface, dashboard state, IndexedDB history
 src/demo/     synthetic data source
 src/ui/       Preact components
@@ -230,6 +270,7 @@ tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 - **No chart library:** the app needs bars, columns and one line chart. Small HTML/SVG components are accessible, follow the theme and work with the strict CSP without inline styles in the markup.
 - **fflate** (MIT, no dependencies) compresses the Excel file. It is loaded with the first Excel export.
 - **MSAL** (`@azure/msal-browser`) is loaded only when a sign-in is possible, not in demo mode.
+- **No translation library:** a small typed module covers texts with parameters, plural forms (`Intl.PluralRules`) and formats. `src/domain` returns codes and message keys, never sentences, so links, filters and the stored trend do not depend on the language.
 - **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data.
 - Every source loads and fails independently. Older data stays visible while a refresh runs or after it failed.
 
@@ -247,8 +288,9 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 ## Test status
 
 - **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
+- **Languages:** the end-to-end tests open every view, dialog and error state with a German, an English and an unsupported browser language and search all visible texts and labels for the other language. Unit tests compare the dictionaries and find texts that are written directly in the code.
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45).
-- **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
+- **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling. The sign-in with a real account was tested before English was added.
 
 ## Known limitations
 
