@@ -4,6 +4,7 @@
 //   Support ended   25
 //   Not synced      more than 7 days 5, more than 14 days 10, more than 30 days 20
 //   Compliance      noncompliant, error or conflict 10, unknown or grace period 5
+import { versionName } from './patch';
 import type { Device, UpdateRiskLevel } from './types';
 
 export const STALE_DAYS = 14;
@@ -57,7 +58,7 @@ export function computeUpdateRisk(device: RiskInput): UpdateRisk {
   }
 
   if (device.supported === false) {
-    add(25, device.osFamily === 'Windows 10' ? 'Support für Windows 10 beendet (ESU erforderlich)' : `Support für ${device.featureVersion} beendet`);
+    add(25, device.osFamily === 'Windows 10' ? 'Support für Windows 10 beendet (ESU erforderlich)' : `Support für ${versionName(device)} beendet`);
   }
 
   const days = device.daysSinceSync;
