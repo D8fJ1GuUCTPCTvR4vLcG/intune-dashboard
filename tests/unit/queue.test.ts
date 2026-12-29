@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readBiosVersions } from '../../src/data/biosQueue';
-import type { BiosReading } from '../../src/domain/bios';
+import { readEach } from '../../src/data/queue';
 import { fetchBiosVersion } from '../../src/graph/beta';
 import { GraphError } from '../../src/graph/client';
 
@@ -8,14 +7,14 @@ const ids = (count: number) => Array.from({ length: count }, (_, index) => `devi
 const failure = (kind: GraphError['kind']) => new GraphError(kind, 500, 'test');
 
 function setup(read: (id: string) => Promise<string | null>) {
-  const readings = new Map<string, BiosReading>();
+  const readings = new Map<string, string | null>();
   const controller = new AbortController();
   const reader = vi.fn((id: string) => read(id));
   const onThrottle = vi.fn();
-  return { readings, controller, reader, onThrottle, options: { read: reader, onReading: (id: string, reading: BiosReading) => readings.set(id, reading), signal: controller.signal, onThrottle } };
+  return { readings, controller, reader, onThrottle, options: { read: reader, onResult: (id: string, result: string | null) => readings.set(id, result), onFailure: (id: string) => readings.set(id, 'failed'), signal: controller.signal, onThrottle } };
 }
 
-describe('readBiosVersions', () => {
+describe('readEach', () => {
   it('reads every device with limited concurrency', async () => {
     let running = 0;
     let highest = 0;
@@ -25,28 +24,28 @@ describe('readBiosVersions', () => {
       running -= 1;
       return id;
     });
-    await readBiosVersions(ids(50), options);
+    await readEach(ids(50), options);
     expect(readings.size).toBe(50);
-    expect(readings.get('device-7')).toEqual({ version: 'device-7' });
+    expect(readings.get('device-7')).toBe('device-7');
     expect(highest).toBe(10);
   });
 
   it('continues after a failed device', async () => {
     const { readings, options } = setup((id) => (id === 'device-3' ? Promise.reject(failure('notFound')) : Promise.resolve(null)));
-    await readBiosVersions(ids(20), options);
+    await readEach(ids(20), options);
     expect(readings.get('device-3')).toBe('failed');
-    expect(readings.get('device-19')).toEqual({ version: null });
+    expect(readings.get('device-19')).toBeNull();
   });
 
   it.each(['forbidden', 'unauthorized'] as const)('stops at once when access is %s', async (kind) => {
     const { reader, options } = setup(() => Promise.reject(failure(kind)));
-    await expect(readBiosVersions(ids(500), options)).rejects.toMatchObject({ kind });
+    await expect(readEach(ids(500), options)).rejects.toMatchObject({ kind });
     expect(reader.mock.calls.length).toBeLessThanOrEqual(10);
   });
 
   it('stops when the service is not available', async () => {
     const { reader, options } = setup(() => Promise.reject(failure('server')));
-    await expect(readBiosVersions(ids(500), options)).rejects.toMatchObject({ kind: 'server' });
+    await expect(readEach(ids(500), options)).rejects.toMatchObject({ kind: 'server' });
     expect(reader.mock.calls.length).toBeLessThanOrEqual(20);
   });
 
@@ -61,7 +60,7 @@ describe('readBiosVersions', () => {
       if (id === 'device-0') context.onThrottle(7);
       return options.read(id);
     };
-    await readBiosVersions(ids(30), { ...options, read, sleep: pause });
+    await readEach(ids(30), { ...options, read, sleep: pause });
     vi.useRealTimers();
     expect(onThrottle).toHaveBeenCalledWith(7);
     expect(pause).toHaveBeenCalledWith(7000, expect.any(AbortSignal));
@@ -74,7 +73,7 @@ describe('readBiosVersions', () => {
       if (id === 'device-12') controller.abort();
       return null;
     });
-    await expect(readBiosVersions(ids(500), options)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(readEach(ids(500), options)).rejects.toMatchObject({ name: 'AbortError' });
     expect(reader.mock.calls.length).toBeLessThan(40);
   });
 });

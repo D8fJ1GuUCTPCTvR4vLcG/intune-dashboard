@@ -1,5 +1,4 @@
-// Reads the BIOS version of many devices, one request each, because Intune offers no list for it.
-import type { BiosReading } from '../domain/bios';
+// Reads something for many devices, one request each, because Intune offers no list for it.
 import { GraphError, sleep } from '../graph/client';
 import type { LoadContext } from './source';
 
@@ -8,18 +7,19 @@ const CONCURRENCY = 10;
 /** So many failures in a row mean that the service is not available. */
 const MAX_FAILURES_IN_A_ROW = 10;
 
-export interface QueueOptions extends LoadContext {
-  read: (deviceId: string, context: LoadContext) => Promise<string | null>;
-  onReading: (deviceId: string, reading: BiosReading) => void;
+export interface QueueOptions<T> extends LoadContext {
+  read: (deviceId: string, context: LoadContext) => Promise<T>;
+  onResult: (deviceId: string, result: T) => void;
+  onFailure: (deviceId: string) => void;
   sleep?: typeof sleep;
 }
 
 /** A single failed device does not stop the others. A cause that affects all of them does. */
 const affectsAll = (error: unknown) => !(error instanceof GraphError) || error.kind === 'forbidden' || error.kind === 'unauthorized';
 
-/** Resolves when every device has a reading. Rejects on cancellation or if the source is not available. */
-export async function readBiosVersions(deviceIds: readonly string[], { read, onReading, signal, onThrottle, sleep: pause = sleep }: QueueOptions): Promise<void> {
-  const queue = [...deviceIds];
+/** Resolves when every device was read or failed. Rejects on cancellation or if the source is not available. */
+export async function readEach<T>(deviceIds: readonly string[], { read, onResult, onFailure, signal, onThrottle, sleep: pause = sleep }: QueueOptions<T>): Promise<void> {
+  const queue = deviceIds.values();
   const stop = new AbortController();
   const stopped = AbortSignal.any([signal, stop.signal]);
   let pausedUntil = 0;
@@ -32,14 +32,15 @@ export async function readBiosVersions(deviceIds: readonly string[], { read, onR
       onThrottle(seconds);
     },
   };
+  // The workers share the iterator, so that each device is read once.
   const worker = async () => {
-    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+    for (const id of queue) {
       while (pausedUntil > Date.now()) await pause(pausedUntil - Date.now(), stopped);
       stopped.throwIfAborted();
       try {
-        const version = await read(id, context);
+        const result = await read(id, context);
         failures = 0;
-        onReading(id, { version });
+        onResult(id, result);
       } catch (error) {
         stopped.throwIfAborted();
         failures += 1;
@@ -47,7 +48,7 @@ export async function readBiosVersions(deviceIds: readonly string[], { read, onR
           stop.abort(error);
           throw error;
         }
-        onReading(id, 'failed');
+        onFailure(id);
       }
     }
   };
