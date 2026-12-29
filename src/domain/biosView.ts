@@ -1,7 +1,7 @@
 // Filters, sorting and options of the BIOS view.
 import { biosName, type BiosSeverity, type BiosStatus, type DeviceBios } from './bios';
 import type { Device } from './types';
-import { BIOS_KEYS, countValues, filterDevices, listMatcher, sortItems, type BiosKey, type BiosSortKey, type SeverityKey, type ViewState } from './view';
+import { BIOS_KEYS, countValues, filterDevices, listMatcher, sortItems, type BiosKey, type BiosSortKey, type Compare, type SeverityKey, type ViewState } from './view';
 
 export const NO_MACHINE_TYPE = 'none';
 
@@ -27,8 +27,8 @@ export function filterBios(items: readonly DeviceBios[], state: ViewState): Devi
 }
 
 /** Options of a BIOS filter with counts that respect all other filters. */
-export const biosOptions = (items: readonly DeviceBios[], state: ViewState, key: BiosKey): [string, number][] =>
-  countValues(filterBios(items, { ...state, [key]: [] }).flatMap((item) => VALUE[key](item) ?? []), state[key], key);
+export const biosOptions = (items: readonly DeviceBios[], state: ViewState, key: BiosKey, compare: Compare): [string, number][] =>
+  countValues(filterBios(items, { ...state, [key]: [] }).flatMap((item) => VALUE[key](item) ?? []), state[key], key, compare);
 
 const STATUS_RANK: Record<BiosStatus, number> = { outdated: 0, incomparable: 10, noData: 20, notInCatalog: 30, failed: 40, current: 60 };
 const PENDING_RANK = 50;
@@ -51,5 +51,5 @@ const SORT_VALUE: Record<BiosSortKey, (item: DeviceBios) => string | number | nu
   sync: ({ device }) => (device.lastSync === null ? null : Date.parse(device.lastSync)),
 };
 
-export const sortBios = (items: readonly DeviceBios[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>): DeviceBios[] =>
-  sortItems(items, SORT_VALUE[sort as BiosSortKey], descending, (item) => item.device.name);
+export const sortBios = (items: readonly DeviceBios[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>, compare: Compare): DeviceBios[] =>
+  sortItems(items, SORT_VALUE[sort as BiosSortKey], descending, (item) => item.device.name, compare);

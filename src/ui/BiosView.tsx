@@ -182,9 +182,9 @@ const COLUMNS: SortColumn<BiosSortKey>[] = [
 
 function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBios[]; state: ViewState; update: Update; today: string; onSelect: (device: Device) => void }) {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, compare } = i18n;
   const { sort, descending } = state;
-  const sorted = useMemo(() => sortBios(items, { sort, descending }), [items, sort, descending]);
+  const sorted = useMemo(() => sortBios(items, { sort, descending }, compare), [items, sort, descending, compare]);
   const page = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseSearch(state.q), [state.q]);
   return (

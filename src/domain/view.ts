@@ -196,17 +196,20 @@ export function filterDevices(devices: readonly Device[], state: ViewState): Dev
   );
 }
 
+/** Order of texts in the active language. */
+export type Compare = (a: string, b: string) => number;
+
 /** Options of one filter with counts that respect all other filters. */
-export function filterOptions(devices: readonly Device[], state: ViewState, key: SnapshotKey): [string, number][] {
-  return countValues(filterDevices(devices, { ...state, [key]: [] }).map(SNAPSHOT_VALUE[key]), state[key], key);
+export function filterOptions(devices: readonly Device[], state: ViewState, key: SnapshotKey, compare: Compare): [string, number][] {
+  return countValues(filterDevices(devices, { ...state, [key]: [] }).map(SNAPSHOT_VALUE[key]), state[key], key, compare);
 }
 
 /** Selected values stay in the list even if no item has them any more. Unknown values come last. */
-export function countValues(values: readonly string[], selected: readonly string[], key: FilterKey): [string, number][] {
+export function countValues(values: readonly string[], selected: readonly string[], key: FilterKey, compare: Compare): [string, number][] {
   const counts = new Map(selected.map((value) => [value, 0]));
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
   const direction = key === 'version' || key === 'build' ? -1 : 1;
-  return [...counts].sort(([a], [b]) => Number(a === UNKNOWN) - Number(b === UNKNOWN) || direction * a.localeCompare(b, 'de', { numeric: true }));
+  return [...counts].sort(([a], [b]) => Number(a === UNKNOWN) - Number(b === UNKNOWN) || direction * compare(a, b));
 }
 
 const SORT_VALUE: Record<SortKey, (device: Device) => string | number | null> = {
@@ -220,13 +223,11 @@ const SORT_VALUE: Record<SortKey, (device: Device) => string | number | null> = 
   risk: (d) => d.updateRisk?.score ?? null,
 };
 
-const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
-
-export const sortDevices = (devices: readonly Device[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>): Device[] =>
-  sortItems(devices, SORT_VALUE[sort as SortKey], descending, (device) => device.name);
+export const sortDevices = (devices: readonly Device[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>, compare: Compare): Device[] =>
+  sortItems(devices, SORT_VALUE[sort as SortKey], descending, (device) => device.name, compare);
 
 /** Missing values come last in both directions. Equal values are ordered by name. */
-export function sortItems<T>(items: readonly T[], valueOf: (item: T) => string | number | null, descending: boolean, nameOf: (item: T) => string): T[] {
+export function sortItems<T>(items: readonly T[], valueOf: (item: T) => string | number | null, descending: boolean, nameOf: (item: T) => string, compare: Compare): T[] {
   const factor = descending ? -1 : 1;
   return items
     .map((item) => ({ item, value: valueOf(item) }))
@@ -234,10 +235,10 @@ export function sortItems<T>(items: readonly T[], valueOf: (item: T) => string |
       if (a.value === null || b.value === null) {
         if (a.value !== b.value) return a.value === null ? 1 : -1;
       } else {
-        const order = typeof a.value === 'number' && typeof b.value === 'number' ? a.value - b.value : collator.compare(String(a.value), String(b.value));
+        const order = typeof a.value === 'number' && typeof b.value === 'number' ? a.value - b.value : compare(String(a.value), String(b.value));
         if (order !== 0) return order * factor;
       }
-      return collator.compare(nameOf(a.item), nameOf(b.item));
+      return compare(nameOf(a.item), nameOf(b.item));
     })
     .map(({ item }) => item);
 }

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { kbUrl } from '../domain/export';
 import type { Loadable } from '../data/useDashboard';
 import type { Device, ReleaseCatalog } from '../domain/types';
-import { toggle, type ViewState } from '../domain/view';
+import { toggle, type Compare, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { Card, DataTable, Empty, ExternalLink } from './components';
 import type { Update } from './FilterBar';
@@ -30,10 +30,10 @@ function groupByKb(devices: Device[]): InstalledUpdate[] {
   return [...groups.values()].sort((a, b) => b.count - a.count || a.kb.localeCompare(b.kb));
 }
 
-function groupByBuild(devices: Device[]): [string, number][] {
+function groupByBuild(devices: Device[], compare: Compare): [string, number][] {
   const counts = new Map<string, number>();
   for (const device of devices) counts.set(device.build, (counts.get(device.build) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0], 'de', { numeric: true }));
+  return [...counts].sort((a, b) => b[1] - a[1] || compare(b[0], a[0]));
 }
 
 function MoreButton({ all, count, onClick }: { all: boolean; count: number; onClick: () => void }) {
@@ -57,11 +57,11 @@ interface UpdatesViewProps {
 
 export function UpdatesView({ catalog, devices, buildDevices, state, update }: UpdatesViewProps) {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, compare } = i18n;
   const [allKbs, setAllKbs] = useState(false);
   const [allBuilds, setAllBuilds] = useState(false);
   const updates = useMemo(() => groupByKb(devices), [devices]);
-  const builds = useMemo(() => groupByBuild(buildDevices), [buildDevices]);
+  const builds = useMemo(() => groupByBuild(buildDevices, compare), [buildDevices, compare]);
   const withoutKb = devices.filter((device) => !device.kb).length;
   const visibleBuilds = allBuilds ? builds : builds.filter(([build], index) => index < SHOWN || state.build.includes(build));
   const largest = builds[0]?.[1] ?? 1;

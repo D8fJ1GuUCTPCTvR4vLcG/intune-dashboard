@@ -49,9 +49,9 @@ interface DeviceTableProps {
 
 export function DeviceTable({ devices, state, update, onSelect }: DeviceTableProps) {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, compare } = i18n;
   const { sort, descending } = state;
-  const sorted = useMemo(() => sortDevices(devices, { sort, descending }), [devices, sort, descending]);
+  const sorted = useMemo(() => sortDevices(devices, { sort, descending }, compare), [devices, sort, descending, compare]);
   const { items, page, pages } = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseSearch(state.q), [state.q]);
   const sub = (content: ComponentChildren) => <div class="sub">{content}</div>;

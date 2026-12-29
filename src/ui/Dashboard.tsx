@@ -53,7 +53,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [notice, setNotice] = useState<PlainKey | null>(null);
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, compare } = i18n;
   const demo = auth === null;
 
   const all = data.devices.data;
@@ -73,9 +73,9 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const optionsOf = useCallback<OptionsOf>(
     (name) =>
       name === 'machine' || name === 'bios' || name === 'severity'
-        ? biosOptions(biosAll, filters, name)
-        : filterOptions(onBios ? biosMatches(biosAll, filters) : (all ?? []), filters, name as SnapshotKey),
-    [all, onBios, biosAll, filters],
+        ? biosOptions(biosAll, filters, name, compare)
+        : filterOptions(onBios ? biosMatches(biosAll, filters) : (all ?? []), filters, name as SnapshotKey, compare),
+    [all, onBios, biosAll, filters, compare],
   );
 
   useLayoutEffect(() => {
@@ -108,7 +108,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
 
   const onExport = (format: ExportFormat) => {
     const context = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo, i18n };
-    const done = onBios ? exportBios(format, sortBios(biosItems, state), biosCatalog, context) : exportDevices(format, sortDevices(devices, state), context);
+    const done = onBios ? exportBios(format, sortBios(biosItems, state, compare), biosCatalog, context) : exportDevices(format, sortDevices(devices, state, compare), context);
     done.catch(() => setNotice('exportMenu.failed'));
   };
 

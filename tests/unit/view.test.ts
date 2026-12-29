@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { createI18n } from '../../src/i18n/i18n';
 import { computeKpis } from '../../src/domain/kpis';
 import { highlight, matchesSearch, parseSearch } from '../../src/domain/search';
 import { computeUpdateAlerts } from '../../src/domain/updateAlerts';
 import { defaultState, filterDevices, filterOptions, formatHash, isFiltered, noDrillDown, paginate, parseHash, sortDevices, toggle, type ViewState } from '../../src/domain/view';
 import { device as base } from './fixtures';
+
+const { compare } = createI18n('de');
 
 const device = (values: Parameters<typeof base>[0]) => base({ manufacturer: 'Testwerk', ...values });
 
@@ -100,8 +103,8 @@ describe('filters', () => {
   ] as [Partial<ViewState>, string][])('applies %j', (values, expected) => expect(find(values)).toBe(expected));
 
   it('counts options against the other filters and keeps selected values', () => {
-    expect(filterOptions(devices, state({ company: ['Fremd'], q: 'fab' }), 'company')).toEqual([['Fabrikam AG', 2], ['Fremd', 0]]);
-    expect(filterOptions(devices, state({}), 'build').map(([value]) => value)).toEqual(['26100.10248', '26100.600', '26100.100', '19045.800']);
+    expect(filterOptions(devices, state({ company: ['Fremd'], q: 'fab' }), 'company', compare)).toEqual([['Fabrikam AG', 2], ['Fremd', 0]]);
+    expect(filterOptions(devices, state({}), 'build', compare).map(([value]) => value)).toEqual(['26100.10248', '26100.600', '26100.100', '19045.800']);
   });
 
   it('knows whether anything is filtered and resets drill-downs only', () => {
@@ -114,7 +117,7 @@ describe('filters', () => {
 
 describe('sorting and paging', () => {
   it('keeps missing values last in both directions', () => {
-    const order = (sort: ViewState['sort'], descending: boolean) => ids(sortDevices(devices, { sort, descending }));
+    const order = (sort: ViewState['sort'], descending: boolean) => ids(sortDevices(devices, { sort, descending }, compare));
     expect(order('sync', true)).toBe('abcd');
     expect(order('sync', false)).toBe('cabd');
     expect(order('user', false).at(-1)).toBe('d');
@@ -123,12 +126,12 @@ describe('sorting and paging', () => {
     expect(order('months', false)).toBe('adbc');
   });
 
-  it('sorts builds numerically', () => expect(ids(sortDevices(devices, { sort: 'build', descending: false }))).toBe('bcad'));
+  it('sorts builds numerically', () => expect(ids(sortDevices(devices, { sort: 'build', descending: false }, compare))).toBe('bcad'));
 
   it('puts devices without company last, whatever the language calls them', () => {
     const list = [device({ id: 'x', company: '' }), device({ id: 'y', company: 'Zeta' }), device({ id: 'z', company: 'Alpha' })];
-    expect([false, true].map((descending) => ids(sortDevices(list, { sort: 'company', descending })))).toEqual(['zyx', 'yzx']);
-    expect(filterOptions(list, state({}), 'company').map(([value]) => value)).toEqual(['Alpha', 'Zeta', '']);
+    expect([false, true].map((descending) => ids(sortDevices(list, { sort: 'company', descending }, compare)))).toEqual(['zyx', 'yzx']);
+    expect(filterOptions(list, state({}), 'company', compare).map(([value]) => value)).toEqual(['Alpha', 'Zeta', '']);
   });
 
   it('clamps the page', () => {

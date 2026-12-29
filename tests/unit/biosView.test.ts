@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { createI18n } from '../../src/i18n/i18n';
 import { assessBios, BIOS_STATUSES, type BiosReading } from '../../src/domain/bios';
 import { biosMatches, biosOptions, filterBios, NO_MACHINE_TYPE, severityOf, sortBios } from '../../src/domain/biosView';
 import { defaultState, isFiltered, noDrillDown, type ViewState } from '../../src/domain/view';
 import { demoBiosCatalog, demoLenovo, isDemoLenovo, createDemoBiosReader } from '../../src/demo/bios';
 import { device } from './fixtures';
+
+const { compare } = createI18n('de');
 
 const release = (family: string, severity: 1 | 2 | null, date: string) => ({ id: `${family}T50`, family, code: '50', number: null, date, severity });
 const catalog = {
@@ -29,7 +32,7 @@ const names = (list: readonly { device: { name: string } }[]) => list.map((entry
 
 describe('BIOS view', () => {
   it('shows outdated devices first, the most severe update on top', () => {
-    expect(names(sortBios(items, state()))).toEqual(['critical', 'recommended', 'noSeverity', 'noData', 'unknownModel', 'failed', 'pending', 'current']);
+    expect(names(sortBios(items, state(), compare))).toEqual(['critical', 'recommended', 'noSeverity', 'noData', 'unknownModel', 'failed', 'pending', 'current']);
   });
 
   it('combines its filters with those of the other views', () => {
@@ -41,8 +44,8 @@ describe('BIOS view', () => {
   });
 
   it('counts options without their own filter', () => {
-    expect(new Map(biosOptions(items, state({ bios: ['outdated'], company: ['Contoso'] }), 'bios')).get('outdated')).toBe(2);
-    expect(new Map(biosOptions(items, state({ bios: ['outdated'] }), 'machine'))).toEqual(new Map([['21ZA', 1], ['21ZB', 1], ['21ZC', 1]]));
+    expect(new Map(biosOptions(items, state({ bios: ['outdated'], company: ['Contoso'] }), 'bios', compare)).get('outdated')).toBe(2);
+    expect(new Map(biosOptions(items, state({ bios: ['outdated'] }), 'machine', compare))).toEqual(new Map([['21ZA', 1], ['21ZB', 1], ['21ZC', 1]]));
   });
 
   it('resets its filters with the others', () => {
