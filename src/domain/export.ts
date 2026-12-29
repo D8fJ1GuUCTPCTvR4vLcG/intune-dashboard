@@ -1,5 +1,6 @@
 // CSV and Excel export of the current view. Both formats share one column definition.
 import type { I18n } from '../i18n/i18n';
+import type { App, AppVersion } from './apps';
 import { ageInDays, biosName, type DeviceBios } from './bios';
 import { csvCell } from './csv';
 import type { Device } from './types';
@@ -94,6 +95,58 @@ export const biosExportColumns = ({ t, text }: Texts, labels: BiosExportLabels, 
   { header: t('field.lastSync'), width: 22, value: ({ device }) => device.lastSync },
   { header: t('export.lenovoSupport'), width: 60, value: labels.supportUrl },
   { header: t('field.intuneDeviceId'), width: 38, value: ({ device }) => device.id },
+];
+
+/** What the figures of the apps view cover: selected devices, or the whole tenant if it is null. */
+export type AppsScope = {
+  selected: number;
+  /** Devices whose apps are known. */
+  evaluated: number;
+  failed: number;
+  empty: number;
+} | null;
+
+/** The basis is part of every row, because a CSV file has no second sheet. */
+export function basisOf({ t }: Pick<I18n, 't'>, scope: AppsScope): string {
+  if (!scope) return t('export.basis.tenant');
+  const { selected, evaluated, failed } = scope;
+  return t(evaluated + failed < selected ? 'export.basis.preliminary' : 'export.basis.selection', { checked: evaluated, number: selected });
+}
+
+export interface AppVersionRow {
+  app: App;
+  version: AppVersion;
+}
+
+export const appExportColumns = ({ t }: Texts, specified: (value: string) => string, basis: string): Column<AppVersionRow>[] => [
+  { header: t('field.app'), width: 40, value: ({ app }) => specified(app.name) },
+  { header: t('field.publisher'), width: 30, value: ({ app }) => specified(app.publisher) },
+  { header: t('field.version'), width: 20, value: ({ version }) => specified(version.version) },
+  { header: t('export.deviceCount'), width: 14, value: ({ version }) => version.installations },
+  { header: t('export.basis'), width: 50, value: () => basis },
+];
+
+/** Device with an app version. The device is null if the device list does not contain it. */
+export interface AppDeviceRow {
+  id: string;
+  name: string;
+  device: Device | null;
+}
+
+export const appDeviceExportColumns = ({ t }: Texts, labels: Pick<ExportLabels, 'known' | 'version'>, app: { name: string; publisher: string; version: string }, basis: string): Column<AppDeviceRow>[] => [
+  { header: t('field.device'), width: 22, value: ({ name }) => labels.known(name) },
+  { header: t('field.company'), width: 22, value: ({ device }) => device && labels.known(device.company) },
+  { header: t('export.upn'), width: 30, value: ({ device }) => device && device.upn },
+  { header: t('export.userName'), width: 20, value: ({ device }) => device && device.user },
+  { header: t('field.windowsVersion'), width: 20, value: ({ device }) => device && labels.version(device) },
+  { header: t('field.build'), width: 14, value: ({ device }) => device && labels.known(device.build) },
+  { header: t('field.lastSync'), width: 22, value: ({ device }) => device && device.lastSync },
+  { header: t('field.app'), width: 40, value: () => app.name },
+  { header: t('field.publisher'), width: 30, value: () => app.publisher },
+  { header: t('field.version'), width: 20, value: () => app.version },
+  { header: t('export.basis'), width: 50, value: () => basis },
+  { header: t('export.note'), width: 26, value: ({ device }) => (device ? null : t('apps.devices.notListed')) },
+  { header: t('field.intuneDeviceId'), width: 38, value: ({ id }) => id },
 ];
 
 export const exportRows = <T>(items: readonly T[], columns: Column<T>[]): Cell[][] => [

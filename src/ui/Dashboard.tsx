@@ -118,11 +118,10 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
     [auth, refresh, report],
   );
 
-  const onExport = (format: ExportFormat) => {
-    const context = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo, i18n };
-    const done = onBios ? exportBios(format, sortBios(biosItems, state, compare), biosCatalog, context) : exportDevices(format, sortDevices(devices, state, compare), context);
-    done.catch(() => setNotice('exportMenu.failed'));
-  };
+  const exportContext = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo, i18n };
+  const watchExport = (done: Promise<void>) => void done.catch(() => setNotice('exportMenu.failed'));
+  const onExport = (format: ExportFormat) =>
+    watchExport(onBios ? exportBios(format, sortBios(biosItems, state, compare), biosCatalog, exportContext) : exportDevices(format, sortDevices(devices, state, compare), exportContext));
 
   const catalog = data.catalog.data;
   const onDashboard = view !== 'permissions';
@@ -190,7 +189,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           {all && all.length > 0 && onBios && (
             <BiosView bios={bios} all={biosAll} items={biosItems} filters={filters} state={state} update={update} handlers={{ ...handlers('core'), retry: bios.retry }} onSelect={setSelected} />
           )}
-          {onApps && <AppsView apps={apps} all={all} devices={devices} moreFilters={MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} handlers={handlers('core')} onSelect={setSelected} />}
+          {onApps && <AppsView apps={apps} all={all} devices={devices} moreFilters={MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} handlers={handlers('core')} exportContext={exportContext} watchExport={watchExport} onSelect={setSelected} />}
           {view === 'alerts' && (
             <SecurityView data={data} devices={devices} threatDevices={filterDevices(all ?? [], { ...state, threat: [] })} state={state} update={update} handlers={handlers} onSelect={setSelected} />
           )}

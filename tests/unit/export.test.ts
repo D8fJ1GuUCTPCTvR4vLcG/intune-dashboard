@@ -1,7 +1,8 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { DeviceBios } from '../../src/domain/bios';
-import { biosExportColumns, exportColumns, exportRows, toCsv, type ExportLabels } from '../../src/domain/export';
+import { groupTenantApps } from '../../src/domain/apps';
+import { appDeviceExportColumns, appExportColumns, basisOf, biosExportColumns, exportColumns, exportRows, toCsv, type ExportLabels } from '../../src/domain/export';
 import { createI18n } from '../../src/i18n/i18n';
 import { toXlsx } from '../../src/domain/xlsx';
 import { device } from './fixtures';
@@ -43,6 +44,41 @@ describe('BIOS export', () => {
     const csv = toCsv([header, line], ';');
     expect(csv).toContain("'=1+1;");
     expect(csv).toContain(";'@N9AET50W;");
+  });
+});
+
+describe('app export', () => {
+  const { apps } = groupTenantApps([
+    { id: '1', displayName: '=cmd()', version: '1.10', publisher: null, platform: 'windows', deviceCount: 3 },
+    { id: '2', displayName: '=cmd()', version: null, publisher: '', platform: 'windows', deviceCount: 1 },
+  ]);
+  const versions = apps.flatMap((app) => app.versions.map((version) => ({ app, version })));
+
+  it('writes one row per app version in both languages', () => {
+    const lines = (language: 'de' | 'en') => {
+      const i18n = createI18n(language);
+      const specified = (value: string) => value || i18n.t('value.notSpecified');
+      return toCsv(exportRows(versions, appExportColumns(i18n, specified, basisOf(i18n, null))), ';').trim().split('\r\n');
+    };
+    expect(lines('de')).toEqual(['App;Herausgeber;Version;Anzahl Geräte;Datenbasis', "'=cmd();Nicht angegeben;1.10;3;Gesamter Mandant", "'=cmd();Nicht angegeben;Nicht angegeben;1;Gesamter Mandant"]);
+    expect(lines('en')).toEqual(['App;Publisher;Version;Number of devices;Data basis', "'=cmd();Not specified;1.10;3;Entire tenant", "'=cmd();Not specified;Not specified;1;Entire tenant"]);
+  });
+
+  it('states the selection and whether it is complete', () => {
+    const [de, en] = [createI18n('de'), createI18n('en')];
+    expect(basisOf(de, { selected: 5, evaluated: 4, failed: 1, empty: 0 })).toBe('Nur ausgewählte Geräte (4 von 5 ausgewertet)');
+    expect(basisOf(en, { selected: 5, evaluated: 5, failed: 0, empty: 1 })).toBe('Selected devices only (5 of 5 evaluated)');
+    expect(basisOf(en, { selected: 5, evaluated: 3, failed: 1, empty: 0 })).toBe('Preliminary, selected devices only (3 of 5 evaluated)');
+  });
+
+  it('keeps devices that are not in the device list', () => {
+    const list = [{ id: 'd1', name: 'DEMO-1', device: device({ user: '@evil' }) }, { id: 'd2', name: '-2', device: null }];
+    const [header = [], known = [], unknown = []] = exportRows(list, appDeviceExportColumns(createI18n('en'), { known: (value) => value || 'Unknown', version: () => 'Windows 11 24H2' }, { name: 'App', publisher: 'Contoso', version: '1.0' }, 'Entire tenant'));
+    const value = (row: typeof known, name: string) => row[header.indexOf(name)];
+    expect([value(known, 'Company'), value(known, 'Windows version'), value(known, 'App'), value(known, 'Version'), value(known, 'Note')]).toEqual(['Contoso', 'Windows 11 24H2', 'App', '1.0', null]);
+    expect([value(unknown, 'Device'), value(unknown, 'Company'), value(unknown, 'Note'), value(unknown, 'Data basis')]).toEqual(['-2', null, 'Not in the device list', 'Entire tenant']);
+    expect(toCsv([known, unknown], ',')).toContain("'@evil");
+    expect(new Set(header).size).toBe(header.length);
   });
 });
 

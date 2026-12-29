@@ -3,19 +3,14 @@ import { toProblem } from '../data/problems';
 import type { AppsData, VersionDevice } from '../data/useApps';
 import type { Loadable } from '../data/useDashboard';
 import type { App, AppVersion } from '../domain/apps';
+import type { AppDeviceRow } from '../domain/export';
 import type { Device } from '../domain/types';
 import { paginate, sortItems, type SortKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { Dialog, Empty, ProblemMessage, type ProblemHandlers } from './components';
+import { ExportMenu, type ExportFormat } from './FilterBar';
 import { fullBuild, orNotSpecified, orUnknown, versionLabelOf } from './labels';
 import { Pager, SortHeader, type SortColumn } from './table';
-
-interface Row {
-  id: string;
-  name: string;
-  /** Null if the device list does not contain the device. */
-  device: Device | null;
-}
 
 type DeviceColumn = Extract<SortKey, 'name' | 'company' | 'user' | 'build' | 'sync'>;
 
@@ -27,7 +22,7 @@ const COLUMNS: SortColumn<DeviceColumn>[] = [
   { key: 'sync', label: 'field.lastSync', descendingFirst: true },
 ];
 
-const SORT_VALUE: Record<DeviceColumn, (row: Row) => string | number | null> = {
+const SORT_VALUE: Record<DeviceColumn, (row: AppDeviceRow) => string | number | null> = {
   name: (row) => row.name || null,
   company: ({ device }) => device?.company || null,
   user: ({ device }) => device?.user || device?.upn || null,
@@ -35,7 +30,7 @@ const SORT_VALUE: Record<DeviceColumn, (row: Row) => string | number | null> = {
   sync: ({ device }) => (device?.lastSync ? Date.parse(device.lastSync) : null),
 };
 
-function DeviceRows({ rows, onSelect }: { rows: Row[]; onSelect: (device: Device) => void }) {
+function DeviceRows({ rows, onExport, onSelect }: { rows: AppDeviceRow[]; onExport: (format: ExportFormat, rows: AppDeviceRow[]) => void; onSelect: (device: Device) => void }) {
   const i18n = useI18n();
   const { t, compare } = i18n;
   const [view, setView] = useState<Pick<ViewState, 'sort' | 'descending' | 'page' | 'size'>>({ sort: 'name', descending: false, page: 1, size: 50 });
@@ -45,6 +40,7 @@ function DeviceRows({ rows, onSelect }: { rows: Row[]; onSelect: (device: Device
   const page = paginate(sorted, view.page, view.size);
   return (
     <>
+      <ExportMenu text={t('exportMenu.selection', { count: rows.length })} disabled={false} onExport={(format) => onExport(format, sorted)} />
       <div class="table-wrap" tabIndex={0} role="region" aria-label={t('apps.devices.table')} id="app-devices">
         <table class="devices">
           <thead>
@@ -107,12 +103,13 @@ interface VersionDialogProps {
   /** Loaded devices, or null as long as there are none. */
   all: Device[] | null;
   handlers: ProblemHandlers;
+  onExport: (format: ExportFormat, rows: AppDeviceRow[]) => void;
   onSelect: (device: Device) => void;
   onClose: () => void;
 }
 
 /** Devices with one version of an app. */
-export function VersionDialog({ app, version, evaluated, readDevices, all, handlers, onSelect, onClose }: VersionDialogProps) {
+export function VersionDialog({ app, version, evaluated, readDevices, all, handlers, onExport, onSelect, onClose }: VersionDialogProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [devices, setDevices] = useState<Loadable<VersionDevice[]>>({ loading: true, data: null, problem: null });
@@ -136,7 +133,7 @@ export function VersionDialog({ app, version, evaluated, readDevices, all, handl
   const rows = useMemo(() => {
     const known = new Map(all?.map((device) => [device.id, device]));
     const found = evaluated ? deviceIds.map((id): VersionDevice => ({ id })) : devices.data;
-    return found?.map(({ id, deviceName }): Row => {
+    return found?.map(({ id, deviceName }): AppDeviceRow => {
       const device = known.get(id) ?? null;
       return { id, name: device?.name ?? deviceName ?? '', device };
     });
@@ -168,7 +165,7 @@ export function VersionDialog({ app, version, evaluated, readDevices, all, handl
             </div>
           </dl>}
           {!evaluated && (rows.length !== version.installations || listed !== rows.length) && <p class="note">{t('apps.devices.differ')}</p>}
-          {rows.length === 0 ? <Empty>{t('apps.devices.none')}</Empty> : <DeviceRows rows={rows} onSelect={onSelect} />}
+          {rows.length === 0 ? <Empty>{t('apps.devices.none')}</Empty> : <DeviceRows rows={rows} onExport={onExport} onSelect={onSelect} />}
         </>
       )}
     </Dialog>

@@ -3,12 +3,14 @@ import { useCallback, useMemo, useState } from 'preact/hooks';
 import type { AppsData } from '../data/useApps';
 import { appKpis, groupDeviceApps, groupTenantApps, type App, type AppKpis, type AppVersion } from '../domain/apps';
 import { filterApps, newestShare, publisherOptions, sortApps } from '../domain/appsView';
+import type { AppsScope } from '../domain/export';
 import { parseWords } from '../domain/search';
 import type { Device } from '../domain/types';
 import { filtersApps, isFiltered, paginate, type AppSortKey, type FilterKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { Card, Empty, Highlight, ProblemMessage, type ProblemHandlers } from './components';
-import { Chips, CompanyPicker, MoreFilters, MultiSelect, SearchBox, ShareButton, type OptionsOf, type Update } from './FilterBar';
+import { exportAppDevices, exportApps, type ExportContext } from './download';
+import { Chips, CompanyPicker, ExportMenu, MoreFilters, MultiSelect, SearchBox, ShareButton, type ExportFormat, type OptionsOf, type Update } from './FilterBar';
 import { Icon } from './icons';
 import { Tile } from './Kpis';
 import { orNotSpecified, orUnknown } from './labels';
@@ -27,12 +29,14 @@ export function AppsNote() {
 
 interface AppsFilterBarProps {
   apps: App[];
-  results: number;
+  /** Apps that match all filters. */
+  items: App[];
   state: ViewState;
   update: Update;
+  onExport: (format: ExportFormat) => void;
 }
 
-function AppsFilterBar({ apps, results, state, update }: AppsFilterBarProps) {
+function AppsFilterBar({ apps, items, state, update, onExport }: AppsFilterBarProps) {
   const { t, rich, compare } = useI18n();
   const { publisher, app, several } = state;
   const optionsOf = useCallback<OptionsOf>(() => publisherOptions(apps, { publisher, app, several }, compare), [apps, publisher, app, several, compare]);
@@ -40,7 +44,7 @@ function AppsFilterBar({ apps, results, state, update }: AppsFilterBarProps) {
     <div class="filterbar" role="search" aria-label={t('filter.label')}>
       <SearchBox
         value={app}
-        results={results}
+        results={items.length}
         label={t('search.apps.label')}
         placeholder={t('search.apps.placeholder')}
         help={[rich('search.apps.words'), rich('search.apps.phrase')]}
@@ -52,6 +56,7 @@ function AppsFilterBar({ apps, results, state, update }: AppsFilterBarProps) {
         {t('filter.several')}
       </label>
       <ShareButton />
+      <ExportMenu text={t('exportMenu.appVersions', { count: items.reduce((sum, item) => sum + item.versions.length, 0) })} disabled={items.length === 0} onExport={onExport} />
       {filtersApps(state) && <Chips of="apps" state={state} update={update} />}
     </div>
   );
@@ -296,13 +301,16 @@ interface AppsViewProps {
   state: ViewState;
   update: Update;
   handlers: ProblemHandlers;
+  exportContext: ExportContext;
+  /** Reports a failed export. */
+  watchExport: (done: Promise<void>) => void;
   onSelect: (device: Device) => void;
 }
 
 const NO_APPS: App[] = [];
 
-export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, state, update, handlers, onSelect }: AppsViewProps) {
-  const { t, rich } = useI18n();
+export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, state, update, handlers, exportContext, watchExport, onSelect }: AppsViewProps) {
+  const { t, rich, compare } = useI18n();
   const { tenant, mode } = data;
   const { results, problem } = data.devices;
   const onTenant = mode === 'tenant';
@@ -325,6 +333,7 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
   const missing = evaluation?.missing ?? 0;
   const progress = { checked: devices.length - missing, count: devices.length };
   const throttledSeconds = onTenant ? data.throttledSeconds : data.evaluating ? data.devices.throttledSeconds : null;
+  const scope: AppsScope = evaluation && { selected: devices.length, evaluated: progress.checked - evaluation.failed.length, failed: evaluation.failed.length, empty: evaluation.empty.length };
   const openedApp = opened && apps.find((app) => app.key === opened.app);
   const openedVersion = openedApp?.versions.find((item) => item.version === opened?.version);
   const { publisher, app: query, several } = state;
@@ -333,7 +342,7 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
   const items = useMemo(() => filterApps(apps, { publisher, app: query, several }), [apps, publisher, query, several]);
   return (
     <>
-      {(evaluation ?? grouped) && <AppsFilterBar apps={apps} results={items.length} state={state} update={update} />}
+      {(evaluation ?? grouped) && <AppsFilterBar apps={apps} items={items} state={state} update={update} onExport={(format) => watchExport(exportApps(format, sortApps(items, state, compare), scope, exportContext))} />}
       <Scope data={data} all={all} devices={devices} missing={missing} moreFilters={moreFilters} optionsOf={optionsOf} state={state} update={update} />
       {throttledSeconds !== null && (
         <div class="banner" role="status">
@@ -417,7 +426,7 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
           <AppTable apps={items} preliminary={missing > 0} state={state} update={update} onOpen={(app, version) => setOpened({ app: app.key, version: version.version })} />
         </>
       )}
-      {openedApp && openedVersion && <VersionDialog app={openedApp} version={openedVersion} evaluated={!onTenant} readDevices={data.readDevices} all={all} handlers={handlers} onSelect={onSelect} onClose={() => setOpened(null)} />}
+      {openedApp && openedVersion && <VersionDialog app={openedApp} version={openedVersion} evaluated={!onTenant} readDevices={data.readDevices} all={all} handlers={handlers} onExport={(format, rows) => watchExport(exportAppDevices(format, openedApp, openedVersion, rows, scope, exportContext))} onSelect={onSelect} onClose={() => setOpened(null)} />}
     </>
   );
 }

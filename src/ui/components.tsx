@@ -162,6 +162,8 @@ export function usePopup() {
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // Closes only the popup, not a dialog around it.
+      event.preventDefault();
       setOpen(false);
       button.current?.focus();
     };
