@@ -301,7 +301,8 @@ for (const { locale, language } of BROWSERS.slice(0, 2)) {
           await expect(page.locator('main .card').first()).toBeVisible();
           await check(view);
           // The current view stays visible in the navigation, which scrolls on small screens.
-          await expect(page.locator('.nav [aria-current]')).toBeInViewport({ ratio: 1 });
+          // Chrome and Edge scroll by whole pixels, so a fraction of a pixel can stay hidden.
+          await expect(page.locator('.nav [aria-current]')).toBeInViewport({ ratio: 0.97 });
           if (view === 'apps') {
             await page.getByRole('button', { name: 'Contoso Browser' }).click();
             await page.locator('.versions .hbar').first().click();
