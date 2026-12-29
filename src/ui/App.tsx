@@ -6,11 +6,10 @@ import type { Feature } from '../auth/scopes';
 import { createAuthService, type AuthService } from '../auth/service';
 import { CLIENT_ID } from '../config';
 import { createGraphSource, type DataSource } from '../data/source';
-import { Loading } from './components';
 import { Dashboard } from './Dashboard';
-import { Footer, ThemeButton } from './Shell';
+import { Footer, Logo, ThemeButton } from './Shell';
 
-const DEMO_DEVICES = 240;
+const DEMO_DEVICES = 600;
 const DEMO_LIMIT = 10_000;
 
 type State =
@@ -48,15 +47,20 @@ async function start(): Promise<State> {
 
 const Page = ({ children }: { children: ComponentChildren }) => (
   <>
-    <main class="welcome">
-      <h1>
-        Windows Dashboard <small>(Intune)</small>
-      </h1>
+    <main class="card welcome">
+      <div class="row">
+        <Logo />
+        <h1>
+          Windows Dashboard <small>(Intune)</small>
+        </h1>
+        <span class="spacer" />
+        <ThemeButton />
+      </div>
       {children}
     </main>
-    <Footer>
-      <ThemeButton />
-    </Footer>
+    <div class="app">
+      <Footer />
+    </div>
   </>
 );
 
@@ -83,7 +87,7 @@ function SignIn({ auth, error: initialError, consent }: { auth: AuthService | nu
     <Page>
       <p>Windows-Geräte Ihres Mandanten auf einen Blick: Patchstand, Risiko und Sicherheitsalarme. Die Anwendung liest nur und speichert keine Daten auf einem Server.</p>
       {message && (
-        <div class="state problem" role="alert">
+        <div class="problem" role="alert">
           <strong>{message.title}</strong>
           <p>{message.text}</p>
           {reference && <p class="note">Fehlercode: {reference}</p>}
@@ -92,7 +96,7 @@ function SignIn({ auth, error: initialError, consent }: { auth: AuthService | nu
       <div class="row">
         <button
           type="button"
-          class="primary"
+          class="btn primary"
           disabled={busy || !auth}
           onClick={() => {
             setBusy(true);
@@ -105,12 +109,12 @@ function SignIn({ auth, error: initialError, consent }: { auth: AuthService | nu
           Mit Microsoft anmelden
         </button>
         {offerConsent && auth && (
-          <button type="button" onClick={() => auth.grantAdminConsent(['core'])}>
+          <button type="button" class="btn" onClick={() => auth.grantAdminConsent(['core'])}>
             Administratorzustimmung erteilen
           </button>
         )}
         {!auth && (
-          <button type="button" onClick={() => window.location.reload()}>
+          <button type="button" class="btn" onClick={() => window.location.reload()}>
             Seite neu laden
           </button>
         )}
@@ -134,11 +138,15 @@ export function App() {
 
   switch (state.step) {
     case 'loading':
-      return <Loading text="Anwendung wird gestartet …" />;
+      return (
+        <p class="empty" role="status">
+          Anwendung wird gestartet …
+        </p>
+      );
     case 'configuration':
       return (
         <Page>
-          <div class="state problem" role="alert">
+          <div class="problem" role="alert">
             <strong>Konfigurationsfehler</strong>
             <p>
               Es ist keine gültige Client-ID hinterlegt. Setzen Sie die GitHub-Actions-Variable <code>ENTRA_CLIENT_ID</code> und starten Sie die

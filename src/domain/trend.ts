@@ -1,4 +1,4 @@
-import { applyFilters, type Filters } from './filters';
+import { filterRows, type SnapshotKey } from './view';
 import type { Snapshot } from './snapshots';
 import type { PatchLevel } from './types';
 
@@ -13,12 +13,12 @@ export interface TrendDay extends Record<PatchLevel, number | null> {
   legacy: boolean;
 }
 
-export function trendPoints(snapshots: readonly Snapshot[], filters: Filters): TrendDay[] {
+export function trendPoints(snapshots: readonly Snapshot[], filters: Record<SnapshotKey, string[]>): TrendDay[] {
   return snapshots
     .map(({ date, rows }): TrendDay => {
       const legacy = rows.some((row) => row.unsupported === undefined);
       const day = { date, total: 0, current: 0, behind1: 0, behind2: 0, behind3plus: 0, unknown: 0, unsupported: 0, stale: 0 };
-      for (const row of applyFilters(rows, filters)) {
+      for (const row of filterRows(rows, filters)) {
         day.total += row.count;
         day[row.level] += row.count;
         day.unsupported += row.unsupported ?? 0;

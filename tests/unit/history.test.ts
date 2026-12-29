@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { expect, it } from 'vitest';
 import { deleteSnapshots, loadSnapshots, saveSnapshot } from '../../src/data/history';
-import { emptyFilters } from '../../src/domain/filters';
 import { aggregate, type Snapshot } from '../../src/domain/snapshots';
 import { trendPoints } from '../../src/domain/trend';
+import { defaultState } from '../../src/domain/view';
 import { device } from './fixtures';
 
 const base = { company: 'A', manufacturer: 'B', featureVersion: 'C', build: 'D' };
@@ -42,9 +42,9 @@ it('reads history of the previous format without loss and shows missing metrics 
   await saveSnapshot({ tenantId: 'old', date: '2026-06-02', rows: aggregate(today) });
   const stored = await loadSnapshots('old');
   expect(stored[0]).toEqual(old);
-  expect(trendPoints(stored, emptyFilters())).toEqual([
+  expect(trendPoints(stored, defaultState())).toEqual([
     { date: '2026-06-01', total: 10, current: 5, behind1: 0, behind2: 3, behind3plus: null, unknown: 0, unsupported: 2, stale: null, legacy: true },
     { date: '2026-06-02', total: 2, current: 1, behind1: 0, behind2: 0, behind3plus: 1, unknown: 0, unsupported: 1, stale: 1, legacy: false },
   ]);
-  expect(trendPoints(stored, { ...emptyFilters(), company: ['Contoso'] }).map((day) => day.date)).toEqual(['2026-06-02']);
+  expect(trendPoints(stored, { ...defaultState(), company: ['Contoso'] }).map((day) => day.date)).toEqual(['2026-06-02']);
 });

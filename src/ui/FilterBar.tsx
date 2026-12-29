@@ -1,101 +1,327 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { emptyFilters, FILTER_KEYS, filterOptions, isFiltered, type FilterKey, type Filters } from '../domain/filters';
+import { filterOptions, isFiltered, LIST_KEYS, noFilters, type SnapshotKey, type ViewState } from '../domain/view';
 import type { Device } from '../domain/types';
-import { FILTER_LABELS, formatNumber } from './labels';
+import { usePopup } from './components';
+import { Icon } from './icons';
+import { FILTER_LABELS, filterValueLabel, formatNumber } from './labels';
+
+export type Update = (patch: Partial<ViewState>) => void;
 
 const VISIBLE_OPTIONS = 200;
 const SEARCH_FROM = 9;
 
-function MultiSelect({ name, options, selected, onChange }: { name: FilterKey; options: [string, number][]; selected: string[]; onChange: (values: string[]) => void }) {
-  const [open, setOpen] = useState(false);
+/** Arrow keys move between the search box and the options. */
+function moveFocus(event: KeyboardEvent) {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step) return;
+  const inputs = [...(event.currentTarget as HTMLElement).querySelectorAll('input')];
+  const next = inputs[inputs.indexOf(event.target as HTMLInputElement) + step];
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+}
+
+interface MultiSelectProps {
+  name: SnapshotKey;
+  devices: Device[];
+  state: ViewState;
+  update: Update;
+  /** Shows the selection in the button and offers an entry for all values. */
+  picker?: string;
+}
+
+function MultiSelect({ name, devices, state, update, picker }: MultiSelectProps) {
+  const { open, setOpen, root, button } = usePopup();
   const [search, setSearch] = useState('');
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (event: Event) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('focusin', close);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('focusin', close);
-    };
-  }, [open]);
-
-  const term = search.trim().toLowerCase();
-  const matches = options.filter(([value]) => value.toLowerCase().includes(term));
+  const options = useMemo(() => (open ? filterOptions(devices, state, name) : []), [open, devices, state, name]);
+  const selected = state[name];
   const label = FILTER_LABELS[name];
+  const onChange = (values: string[]) => update({ [name]: values });
+  const term = search.trim().toLowerCase();
+  const matches = options.filter(([value]) => filterValueLabel(name, value).toLowerCase().includes(term));
+  const [first = ''] = selected;
   return (
-    <div
-      class="select"
-      ref={root}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !open) return;
-        setOpen(false);
-        button.current?.focus();
-      }}
-    >
-      <button ref={button} type="button" aria-expanded={open} class={selected.length > 0 ? 'active' : ''} onClick={() => setOpen(!open)}>
-        {label}
-        {selected.length > 0 && <span class="count">{selected.length}</span>}
-        <span aria-hidden="true">▾</span>
+    <div class={picker ? 'select picker' : 'select'} ref={root}>
+      <button ref={button} type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {picker ? (
+          <span class="row">
+            <span class="muted small">{label}</span>
+            <span class="value-label">{selected.length === 0 ? picker : selected.length === 1 ? first : `${selected.length} ausgewählt`}</span>
+          </span>
+        ) : (
+          <>
+            {label}
+            {selected.length > 0 && <span class="count-badge">{selected.length}</span>}
+          </>
+        )}
+        <Icon name="chevron" size={14} />
       </button>
       {open && (
-        <fieldset class="popover">
-          <legend>{label}</legend>
+        <div class="popover" role="group" aria-label={`${label} auswählen`} onKeyDown={moveFocus}>
           {options.length >= SEARCH_FROM && (
-            <input type="search" aria-label={`${label} suchen`} placeholder="Suchen" value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
+            <input type="search" aria-label={`${label} suchen`} placeholder={`${label} suchen`} value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
           )}
           <div class="options">
+            {picker && !term && (
+              <label class="option strong">
+                <input type="checkbox" checked={selected.length === 0} onChange={() => onChange([])} />
+                <span>{picker}</span>
+              </label>
+            )}
             {matches.slice(0, VISIBLE_OPTIONS).map(([value, count]) => (
-              <label key={value}>
-                <input
-                  type="checkbox"
-                  checked={selected.includes(value)}
-                  onChange={(event) => onChange(event.currentTarget.checked ? [...selected, value] : selected.filter((item) => item !== value))}
-                />
-                <span>{value}</span>
-                <small>{formatNumber(count)}</small>
+              <label key={value} class="option">
+                <input type="checkbox" checked={selected.includes(value)} onChange={(event) => onChange(event.currentTarget.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
+                <span>{filterValueLabel(name, value)}</span>
+                <small class="num">{formatNumber(count)}</small>
               </label>
             ))}
-            {matches.length === 0 && <p class="note">Keine Treffer</p>}
+            {matches.length === 0 && <p class="empty">Keine Treffer</p>}
             {matches.length > VISIBLE_OPTIONS && <p class="note">Weitere Einträge über die Suche</p>}
           </div>
-        </fieldset>
+          <div class="foot">
+            <span>{selected.length > 0 ? `${formatNumber(selected.length)} ausgewählt` : 'Keine Einschränkung'}</span>
+            <span>
+              {term !== '' && matches.length > 0 && (
+                <button type="button" class="linkbtn" onClick={() => onChange([...new Set([...selected, ...matches.map(([value]) => value)])])}>
+                  {formatNumber(matches.length)} Treffer auswählen
+                </button>
+              )}
+              <button type="button" class="linkbtn" disabled={selected.length === 0} onClick={() => onChange([])}>
+                Auswahl löschen
+              </button>
+            </span>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-export function FilterBar({ devices, filters, shown, onChange }: { devices: Device[]; filters: Filters; shown: number; onChange: (filters: Filters) => void }) {
-  const options = useMemo(() => FILTER_KEYS.map((key) => [key, filterOptions(devices, filters, key)] as const), [devices, filters]);
+const DEBOUNCE_MS = 150;
+
+function SearchBox({ value, update, results }: { value: string; update: Update; results: number }) {
+  const [text, setText] = useState(value);
+  const [help, setHelp] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Follows changes from outside, for example a removed chip.
+  useEffect(() => {
+    clearTimeout(timer.current);
+    setText(value);
+  }, [value]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  useEffect(() => {
+    const focus = (event: KeyboardEvent) => {
+      const typing = event.target instanceof HTMLElement && /^(input|select|textarea)$/i.test(event.target.tagName);
+      const shortcut = (event.key === '/' && !typing) || (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey));
+      if (!shortcut || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      input.current?.focus();
+      input.current?.select();
+    };
+    document.addEventListener('keydown', focus);
+    return () => document.removeEventListener('keydown', focus);
+  }, []);
+
+  const write = (next: string, delay: number) => {
+    setText(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => update({ q: next }), delay);
+  };
   return (
-    <div class="filters" role="group" aria-label="Filter">
-      {options.map(([key, values]) => (
-        <MultiSelect key={key} name={key} options={values} selected={filters[key]} onChange={(selected) => onChange({ ...filters, [key]: selected })} />
-      ))}
-      <button type="button" disabled={!isFiltered(filters)} onClick={() => onChange(emptyFilters())}>
-        Filter zurücksetzen
-      </button>
-      <span class="note" role="status">
-        {formatNumber(shown)} von {formatNumber(devices.length)} Geräten
+    <div class="search" ref={root} onFocusOut={(event) => !root.current?.contains(event.relatedTarget as Node | null) && setHelp(false)}>
+      <Icon name="search" />
+      <input
+        ref={input}
+        type="search"
+        aria-label="Geräte durchsuchen"
+        aria-describedby="search-help"
+        placeholder="Gerät, Benutzer, Firma, Build, Seriennummer, KB …"
+        value={text}
+        onInput={(event) => write(event.currentTarget.value, DEBOUNCE_MS)}
+        onFocus={() => setHelp(true)}
+        onClick={() => setHelp(true)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') write(text, 0);
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          setHelp(false);
+          if (text) write('', 0);
+        }}
+      />
+      <span class="right">
+        {text ? (
+          <>
+            <span class="small muted num">{formatNumber(results)}</span>
+            <button
+              type="button"
+              class="clear"
+              aria-label="Suche löschen"
+              onClick={() => {
+                write('', 0);
+                input.current?.focus();
+              }}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </>
+        ) : (
+          <kbd aria-hidden="true">/</kbd>
+        )}
       </span>
-      {isFiltered(filters) && (
-        <ul class="chips" aria-label="Aktive Filter">
-          {FILTER_KEYS.flatMap((key) =>
-            filters[key].map((value) => (
-              <li key={`${key}:${value}`}>
-                <button type="button" aria-label={`Filter ${FILTER_LABELS[key]} ${value} entfernen`} onClick={() => onChange({ ...filters, [key]: filters[key].filter((item) => item !== value) })}>
-                  {FILTER_LABELS[key]}: {value} <span aria-hidden="true">×</span>
-                </button>
-              </li>
-            )),
-          )}
+      <div id="search-help" class={help && !text ? 'popover search-help' : 'sr-only'}>
+        Alle Wörter müssen vorkommen, Groß- und Kleinschreibung ist egal.
+        <ul>
+          <li>
+            <code>contoso 24h2</code> mehrere Wörter grenzen ein
+          </li>
+          <li>
+            <code>benutzer:anna</code> <code>gerät:BER</code> <code>firma:retail</code> <code>build:26100.7</code> <code>sn:5CG</code> <code>kb:5143</code> <code>modell:book</code> sucht in einem Feld
+          </li>
+          <li>
+            <code>"Contoso Retail"</code> genaue Wortfolge, <code>-win10</code> schließt aus
+          </li>
         </ul>
+      </div>
+    </div>
+  );
+}
+
+function ShareButton() {
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!message) return undefined;
+    const timer = setTimeout(() => setMessage(''), 2500);
+    return () => clearTimeout(timer);
+  }, [message]);
+  return (
+    <button
+      type="button"
+      class="btn"
+      title="Link zu dieser Ansicht kopieren, mit Filtern, Suche und Sortierung"
+      onClick={() => {
+        // Without clipboard access the address bar still holds the same link.
+        void Promise.resolve()
+          .then(() => navigator.clipboard.writeText(window.location.href))
+          .then(
+            () => setMessage('Link kopiert'),
+            () => setMessage('Bitte Adresse kopieren'),
+          );
+      }}
+    >
+      <Icon name="link" /> <span role="status">{message || 'Ansicht teilen'}</span>
+    </button>
+  );
+}
+
+export type ExportFormat = 'xlsx' | 'csv-semicolon' | 'csv-comma';
+const EXPORT_OPTIONS: [ExportFormat, string, string][] = [
+  ['xlsx', 'Excel (.xlsx)', 'Gefiltert und sortiert, mit einem Blatt zu den Filtern'],
+  ['csv-semicolon', 'CSV (Semikolon)', 'Für Excel mit deutschen Ländereinstellungen'],
+  ['csv-comma', 'CSV (Komma)', 'UTF-8, für andere Programme'],
+];
+
+function ExportMenu({ count, onExport }: { count: number; onExport: (format: ExportFormat) => void }) {
+  const { open, setOpen, root, button } = usePopup();
+  return (
+    <div class="select" ref={root}>
+      <button ref={button} type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="download" /> Exportieren
+      </button>
+      {open && (
+        <div class="popover menu end" role="group" aria-label="Exportformat">
+          <p>Aktuelle Auswahl: {formatNumber(count)} Geräte</p>
+          {EXPORT_OPTIONS.map(([format, label, hint]) => (
+            <button
+              key={format}
+              type="button"
+              disabled={count === 0}
+              onClick={() => {
+                setOpen(false);
+                button.current?.focus();
+                onExport(format);
+              }}
+            >
+              {label}
+              <small>{hint}</small>
+            </button>
+          ))}
+        </div>
       )}
+    </div>
+  );
+}
+
+const Chip = ({ label, value, onRemove }: { label: string; value?: string; onRemove: () => void }) => (
+  <li class="chip">
+    {value === undefined ? <b>{label}</b> : <span class="muted">{label}</span>}
+    {value !== undefined && <b>{value}</b>}
+    <button type="button" class="clear" aria-label={`Filter ${label}${value === undefined ? '' : ` ${value}`} entfernen`} onClick={onRemove}>
+      <Icon name="close" size={12} />
+    </button>
+  </li>
+);
+
+function Chips({ state, update }: { state: ViewState; update: Update }) {
+  const chips: ComponentChildren[] = LIST_KEYS.flatMap((key) =>
+    state[key].map((value) => (
+      <Chip key={`${key}:${value}`} label={FILTER_LABELS[key]} value={filterValueLabel(key, value)} onRemove={() => update({ [key]: state[key].filter((item) => item !== value) })} />
+    )),
+  );
+  if (state.q.trim()) chips.push(<Chip key="q" label="Suche" value={state.q} onRemove={() => update({ q: '' })} />);
+  if (state.sync !== 'any') {
+    chips.push(<Chip key="sync" label={state.sync === 'stale' ? 'Ohne aktuelle Synchronisierung' : 'Synchronisiert aktuell'} onRemove={() => update({ sync: 'any' })} />);
+  }
+  if (state.unsupported) chips.push(<Chip key="unsupported" label="Nicht unterstützte Version" onRemove={() => update({ unsupported: false })} />);
+  return (
+    <ul class="chips" aria-label="Aktive Filter">
+      {chips}
+      <li>
+        <button
+          type="button"
+          class="linkbtn"
+          onClick={() => update(noFilters())}
+        >
+          Filter zurücksetzen
+        </button>
+      </li>
+    </ul>
+  );
+}
+
+interface FilterBarProps {
+  devices: Device[];
+  state: ViewState;
+  update: Update;
+  results: number;
+  onExport: (format: ExportFormat) => void;
+}
+
+const MORE: SnapshotKey[] = ['version', 'build', 'manufacturer'];
+
+export function FilterBar({ devices, state, update, results, onExport }: FilterBarProps) {
+  const [more, setMore] = useState(false);
+  const active = MORE.reduce((sum, key) => sum + state[key].length, 0);
+  return (
+    <div class="filterbar" role="search" aria-label="Filter und Suche">
+      <MultiSelect name="company" devices={devices} state={state} update={update} picker="Alle Firmen" />
+      <SearchBox value={state.q} update={update} results={results} />
+      <button type="button" class="btn" aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(!more)}>
+        <Icon name="filter" /> Weitere Filter
+        {active > 0 && <span class="count-badge">{active}</span>}
+      </button>
+      <ShareButton />
+      <ExportMenu count={results} onExport={onExport} />
+      <div id="more-filters" class="more" hidden={!more}>
+        {MORE.map((key) => (
+          <MultiSelect key={key} name={key} devices={devices} state={state} update={update} />
+        ))}
+      </div>
+      {isFiltered(state) && <Chips state={state} update={update} />}
     </div>
   );
 }

@@ -34,7 +34,7 @@ export function toDevice(raw: RawDevice, { evaluate, releasesKnown, companies, s
     id: raw.id,
     entraDeviceId: raw.azureADDeviceId ?? '',
     name: raw.deviceName?.trim() || MISSING,
-    user: raw.userDisplayName?.trim() || raw.userPrincipalName?.trim() || 'Kein Benutzer',
+    user: raw.userDisplayName?.trim() ?? '',
     upn: raw.userPrincipalName?.trim() ?? '',
     ...resolveCompany(raw.userId ? companies.get(raw.userId) : null, raw.deviceCategoryDisplayName),
     manufacturer: raw.manufacturer?.trim() || MISSING,

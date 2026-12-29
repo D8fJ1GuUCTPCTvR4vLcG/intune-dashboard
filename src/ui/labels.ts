@@ -1,35 +1,43 @@
-import type { FilterKey, View } from '../domain/filters';
-import type { AlertSeverity, AlertStatus, CompanySource, Edition, PatchLevel, ThreatLevel } from '../domain/types';
+import { UNKNOWN_MONTH, type ListKey, type View } from '../domain/view';
+import type { AlertSeverity, AlertStatus, CompanySource, Edition, PatchLevel, SupportEnd, ThreatLevel, UpdateRiskLevel } from '../domain/types';
 
-/** Status colours always appear together with the icon and the label. */
+export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'info';
+
+/** Status colours always appear together with an icon and the label. */
 export interface Status {
   label: string;
-  tone: 'good' | 'warning' | 'serious' | 'critical' | 'neutral';
-  icon: string;
+  tone: Tone;
 }
 
 export const PATCH_LABELS: Record<PatchLevel, Status> = {
-  current: { label: 'Aktuell', tone: 'good', icon: '✓' },
-  behind1: { label: '1 Monat zurück', tone: 'warning', icon: '!' },
-  behind2: { label: '2 Monate zurück', tone: 'serious', icon: '‼' },
-  behind3plus: { label: '3+ Monate zurück', tone: 'critical', icon: '✕' },
-  unknown: { label: 'Unbekannt', tone: 'neutral', icon: '?' },
+  current: { label: 'Aktuell', tone: 'good' },
+  behind1: { label: '1 Monat zurück', tone: 'warning' },
+  behind2: { label: '2 Monate zurück', tone: 'serious' },
+  behind3plus: { label: '3+ Monate zurück', tone: 'critical' },
+  unknown: { label: 'Unbekannt', tone: 'neutral' },
+};
+
+export const UPDATE_RISK_LABELS: Record<UpdateRiskLevel, Status> = {
+  low: { label: 'Niedrig', tone: 'good' },
+  medium: { label: 'Mittel', tone: 'warning' },
+  high: { label: 'Hoch', tone: 'serious' },
+  critical: { label: 'Kritisch', tone: 'critical' },
 };
 
 export const THREAT_LEVEL_LABELS: Record<ThreatLevel, Status> = {
-  high: { label: 'Hoch', tone: 'critical', icon: '✕' },
-  medium: { label: 'Mittel', tone: 'serious', icon: '‼' },
-  low: { label: 'Niedrig', tone: 'warning', icon: '!' },
-  none: { label: 'Kein Risiko', tone: 'good', icon: '✓' },
-  unknown: { label: 'Nicht gemeldet', tone: 'neutral', icon: '?' },
+  high: { label: 'Hoch', tone: 'critical' },
+  medium: { label: 'Mittel', tone: 'serious' },
+  low: { label: 'Niedrig', tone: 'warning' },
+  none: { label: 'Keine Bedrohung', tone: 'good' },
+  unknown: { label: 'Nicht gemeldet', tone: 'neutral' },
 };
 
 export const SEVERITY_LABELS: Record<AlertSeverity, Status> = {
-  high: { label: 'Hoch', tone: 'critical', icon: '✕' },
-  medium: { label: 'Mittel', tone: 'serious', icon: '‼' },
-  low: { label: 'Niedrig', tone: 'warning', icon: '!' },
-  informational: { label: 'Information', tone: 'neutral', icon: 'i' },
-  unknown: { label: 'Unbekannt', tone: 'neutral', icon: '?' },
+  high: { label: 'Hoch', tone: 'critical' },
+  medium: { label: 'Mittel', tone: 'serious' },
+  low: { label: 'Niedrig', tone: 'warning' },
+  informational: { label: 'Information', tone: 'info' },
+  unknown: { label: 'Unbekannt', tone: 'neutral' },
 };
 
 export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
@@ -40,12 +48,12 @@ export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
 };
 
 const COMPLIANCE: Record<string, Status> = {
-  compliant: { label: 'Konform', tone: 'good', icon: '✓' },
-  noncompliant: { label: 'Nicht konform', tone: 'critical', icon: '✕' },
-  inGracePeriod: { label: 'Toleranzperiode', tone: 'warning', icon: '!' },
-  conflict: { label: 'Konflikt', tone: 'serious', icon: '‼' },
-  error: { label: 'Fehler', tone: 'serious', icon: '‼' },
-  configManager: { label: 'Configuration Manager', tone: 'neutral', icon: 'i' },
+  compliant: { label: 'Konform', tone: 'good' },
+  noncompliant: { label: 'Nicht konform', tone: 'critical' },
+  inGracePeriod: { label: 'Toleranzperiode', tone: 'warning' },
+  conflict: { label: 'Konflikt', tone: 'serious' },
+  error: { label: 'Fehler', tone: 'serious' },
+  configManager: { label: 'Configuration Manager', tone: 'info' },
 };
 export const complianceStatus = (value: string): Status => COMPLIANCE[value] ?? PATCH_LABELS.unknown;
 
@@ -77,20 +85,22 @@ export const COMPANY_SOURCE_LABELS: Record<CompanySource, string> = {
 
 export const OWNERSHIP_LABELS: Record<string, string> = { company: 'Unternehmen', personal: 'Privat' };
 
-export const FILTER_LABELS: Record<FilterKey, string> = {
+export const FILTER_LABELS: Record<ListKey, string> = {
   company: 'Firma',
   version: 'Windows-Version',
   build: 'Windows-Build',
   manufacturer: 'Hersteller',
+  os: 'Betriebssystem',
+  status: 'Patchstand',
+  month: 'Patchmonat',
+  risk: 'Update-Risiko',
+  threat: 'Bedrohungsstatus',
 };
 
 export const VIEW_LABELS: Record<View, string> = {
   overview: 'Übersicht',
-  devices: 'Geräte',
-  patches: 'Patches',
-  trend: 'Verlauf',
-  risk: 'Risiko',
-  alerts: 'Alarme',
+  patches: 'Updates',
+  alerts: 'Sicherheit',
   permissions: 'Berechtigungen',
 };
 
@@ -119,3 +129,40 @@ export const formatMonth = (value: string | null): string => {
   const date = toDate(value && `${value}-01T00:00:00Z`);
   return date ? monthFormat.format(date) : '–';
 };
+
+export const monthLabel = (month: string): string => (month === UNKNOWN_MONTH ? 'Unbekannt' : formatMonth(month));
+
+export const supportEndLabel = (end: SupportEnd): string => (end === 'ended' ? 'beendet' : end === null ? '–' : formatDate(end));
+
+/** Text for a filter value in chips. */
+export function filterValueLabel(key: ListKey, value: string): string {
+  switch (key) {
+    case 'status':
+      return PATCH_LABELS[value as PatchLevel].label;
+    case 'risk':
+      return UPDATE_RISK_LABELS[value as UpdateRiskLevel].label;
+    case 'threat':
+      return THREAT_LEVEL_LABELS[value as ThreatLevel].label;
+    case 'month':
+      return monthLabel(value);
+    case 'version':
+      return versionKeyLabel(value);
+    default:
+      return value;
+  }
+}
+
+/** "24H2 (Windows 11)" becomes "Windows 11 24H2". */
+export const versionKeyLabel = (key: string): string => key.replace(/^(.+) \((.+)\)$/, '$2 $1');
+
+const relativeFormat = new Intl.RelativeTimeFormat('de-DE', { numeric: 'auto' });
+
+export function relativeTime(value: string | Date | null, now = Date.now()): string {
+  const date = toDate(value);
+  if (!date) return 'nie';
+  const minutes = Math.max(0, Math.round((now - date.getTime()) / 60_000));
+  if (minutes < 1) return 'gerade eben';
+  if (minutes < 60) return relativeFormat.format(-minutes, 'minute');
+  if (minutes < 36 * 60) return relativeFormat.format(-Math.round(minutes / 60), 'hour');
+  return relativeFormat.format(-Math.floor(minutes / 1440), 'day');
+}

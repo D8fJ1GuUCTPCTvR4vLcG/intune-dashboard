@@ -39,12 +39,15 @@ const MOVED: Record<string, [View, string]> = {
   risk: ['alerts', 'threats'],
 };
 
-const NO_LISTS = { company: [], version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [] };
+const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [] };
 
 /** Filters that a click on a tile, chart or alert sets. Company, search, sorting and paging stay. */
 export const noDrillDown = () => ({ ...NO_LISTS, sync: 'any', unsupported: false }) satisfies Partial<ViewState>;
 
-export const defaultState = (): ViewState => ({ ...noDrillDown(), q: '', sort: 'risk', descending: true, page: 1, size: 50 });
+/** Everything that "reset filters" clears. */
+export const noFilters = () => ({ ...noDrillDown(), company: [], q: '' }) satisfies Partial<ViewState>;
+
+export const defaultState = (): ViewState => ({ ...noFilters(), sort: 'risk', descending: true, page: 1, size: 50 });
 
 export const isFiltered = (state: ViewState): boolean =>
   LIST_KEYS.some((key) => state[key].length > 0) || state.q.trim() !== '' || state.sync !== 'any' || state.unsupported;
@@ -89,6 +92,12 @@ export function formatHash(view: View, state: ViewState): string {
   const query = params.toString();
   return `#/${view}${query ? `?${query}` : ''}`;
 }
+
+/** Text that only changes with the filters, not with sorting or paging. */
+export const filterKey = (state: ViewState): string => {
+  const { sort, descending, page, size } = defaultState();
+  return formatHash('overview', { ...state, sort, descending, page, size });
+};
 
 /** Everything a snapshot filter can be applied to: devices and aggregated snapshot rows. */
 export interface Filterable {

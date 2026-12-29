@@ -1,5 +1,5 @@
 import type { Device, PatchLevel } from './types';
-import type { Filterable } from './filters';
+import type { Filterable } from './view';
 
 /** Number of devices that share all filterable values. No device or user is identifiable. */
 export interface SnapshotRow extends Filterable {

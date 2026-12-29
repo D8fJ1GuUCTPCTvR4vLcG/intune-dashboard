@@ -106,7 +106,6 @@ test('requests an optional permission only on demand', async ({ page }) => {
   const { graph, log } = await mock(page, scenario);
   await signIn(page);
   await expectReady(page);
-  await expect(tile(page, 'Offene Alarme')).toHaveText('–');
   expect(graph().map(({ url }) => url.pathname)).not.toContain('/v1.0/security/alerts_v2');
   await page.getByRole('link', { name: 'Berechtigungen' }).click();
   scenario.scopes = [...CORE, 'User.Read.All'];
@@ -127,7 +126,7 @@ test('403: explains the missing role', async ({ page }) => {
   await mock(page, { devices: error(403, 'Forbidden') });
   await signIn(page);
   await expect(page.getByRole('alert')).toContainText('Intune-Rolle');
-  await page.getByRole('link', { name: 'Alarme' }).click();
+  await page.getByRole('link', { name: 'Sicherheit' }).click();
   await expect(page.getByRole('cell', { name: 'Testalarm' }).or(page.getByRole('rowheader', { name: 'Testalarm' }))).toBeVisible();
 });
 
@@ -152,11 +151,13 @@ test('partial failure keeps the other widgets working', async ({ page }) => {
   });
   await signIn(page);
   await expectReady(page);
-  await expect(tile(page, 'Aktuelle Geräte')).toHaveText('1');
-  await expect(tile(page, 'Offene Alarme')).toHaveText('–');
-  await expect(page.getByRole('alert').filter({ hasText: 'Security Reader' })).toBeVisible();
+  await expect(tile(page, 'Aktuell mit Sicherheitsupdate')).toHaveText('50 %');
   await expect(page.getByText('Firmenangaben eingeschränkt')).toBeVisible();
   await expect(page.locator('footer')).toContainText('Edition nicht verfügbar');
   await page.getByRole('button', { name: 'Firma', exact: false }).first().click();
   await expect(page.getByRole('checkbox', { name: /Lager/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Sicherheit' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Security Reader' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bedrohungsstatus (Intune)' })).toBeVisible();
 });
