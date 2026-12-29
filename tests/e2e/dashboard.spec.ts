@@ -281,3 +281,15 @@ for (const width of [375, 768, 1440]) {
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 }
+
+test('fits a small screen with a wide system font', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('?demo=1');
+  await expect(rows(page).first()).toBeVisible();
+  // Fonts differ between systems. Wider letters have the same effect everywhere.
+  await page.evaluate(() => {
+    document.documentElement.style.letterSpacing = '1px';
+  });
+  await expect(page.locator('.nav .count-badge')).toBeAttached();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});

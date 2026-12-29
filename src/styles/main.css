@@ -77,7 +77,8 @@ main:focus { outline: none; }
 .logo { width: 26px; height: 26px; flex: none; }
 .logo .tile-1 { fill: var(--series-1); }
 .logo .tile-2 { fill: var(--good); }
-.nav { display: flex; gap: 2px; }
+/* Contains the hidden text of the badge, which would otherwise widen the page while the navigation scrolls. */
+.nav { position: relative; display: flex; gap: 2px; }
 .nav a { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--text-2); font-weight: 500; white-space: nowrap; }
 .nav a:hover { background: var(--surface-hover); color: var(--text); text-decoration: none; }
 .nav a[aria-current] { background: var(--accent-soft); color: var(--text); }
