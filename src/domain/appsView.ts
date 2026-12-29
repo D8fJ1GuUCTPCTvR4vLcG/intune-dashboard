@@ -1,6 +1,6 @@
 // Filters, sorting and options of the apps view.
 import type { App } from './apps';
-import { parseWords } from './search';
+import { matchesWords, parseWords } from './search';
 import { countValues, sortItems, type AppSortKey, type Compare, type ViewState } from './view';
 
 type AppFilters = Pick<ViewState, 'publisher' | 'app' | 'several'>;
@@ -9,10 +9,7 @@ export function filterApps(apps: readonly App[], { publisher, app: query, severa
   // A link can come from a tenant that spells the publisher differently.
   const publishers = new Set(publisher.map((name) => name.toLowerCase()));
   const terms = parseWords(query);
-  const matches = (app: App) => {
-    const text = [app.name, app.publisher, ...app.versions.map(({ version }) => version)].join('\n').toLowerCase();
-    return terms.every(({ value, negate }) => text.includes(value) !== negate);
-  };
+  const matches = (app: App) => matchesWords([app.name, app.publisher, ...app.versions.map(({ version }) => version)], terms);
   return apps.filter((app) => (publishers.size === 0 || publishers.has(app.publisher.toLowerCase())) && (!several || app.versionCount > 1) && (terms.length === 0 || matches(app)));
 }
 

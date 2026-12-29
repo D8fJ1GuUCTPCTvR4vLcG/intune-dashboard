@@ -1,16 +1,20 @@
 import type { ComponentChildren } from 'preact';
+import { useMemo, useState } from 'preact/hooks';
+import type { AppsData } from '../data/useApps';
 import type { BiosData } from '../data/useBios';
 import { ageInDays, biosName, lenovoSupportUrl, type DeviceBios } from '../domain/bios';
 import { kbUrl } from '../domain/export';
 import { isOver } from '../domain/patch';
+import { matchesWords, parseWords } from '../domain/search';
 import { localDay } from '../domain/snapshots';
 import type { Device, SecurityAlert } from '../domain/types';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
+import { AppsNote } from './AppsView';
 import { BiosNote, BiosStatusPill, SeverityPill } from './BiosView';
-import { Dialog, ExternalLink, StatusPill } from './components';
+import { DataTable, Dialog, ExternalLink, Highlight, StatusPill } from './components';
 import { patchPillLabel, RiskMeter } from './DeviceTable';
-import { alertSeverityStatus, alertTitle, complianceStatus, fullBuild, hardwareLabel, orUnknown, ownershipLabel, patchStatus, supportEndLabel, threatStateLabel, threatStatus, updateRiskStatus, versionLabelOf } from './labels';
+import { alertSeverityStatus, alertTitle, complianceStatus, fullBuild, hardwareLabel, orNotSpecified, orUnknown, ownershipLabel, patchStatus, supportEndLabel, threatStateLabel, threatStatus, updateRiskStatus, versionLabelOf } from './labels';
 
 const RELEASE_PAGES: Record<string, string> = {
   'Windows 11': 'https://learn.microsoft.com/windows/release-health/windows11-release-information',
@@ -82,18 +86,79 @@ function BiosSection({ item, bios, demo }: { item: DeviceBios; bios: BiosData; d
   );
 }
 
+function InstalledApps({ deviceId, apps }: { deviceId: string; apps: AppsData['devices'] }) {
+  const i18n = useI18n();
+  const { t, compare } = i18n;
+  const [query, setQuery] = useState('');
+  const result = apps.results.get(deviceId);
+  const list = useMemo(() => (Array.isArray(result) ? [...result].sort((a, b) => compare(a.name, b.name) || compare(b.version, a.version)) : []), [result, compare]);
+  const terms = useMemo(() => parseWords(query), [query]);
+  const visible = useMemo(() => list.filter((app) => matchesWords([app.name, app.version, app.publisher], terms)), [list, terms]);
+  if (result === undefined) {
+    return (
+      <p class="muted" role="status">
+        {apps.throttledSeconds === null ? t('apps.loading') : t('app.throttled', { count: apps.throttledSeconds })}
+      </p>
+    );
+  }
+  if (result === 'failed') {
+    return (
+      <div role="alert">
+        <p>{t('details.apps.failed')}</p>
+        {apps.problem && <p class="note">{t(apps.problem.text)}</p>}
+        <button type="button" class="linkbtn" onClick={apps.retry}>
+          {t('action.retry')}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {list.length === 0 ? (
+        <p class="muted">{t('details.apps.none')}</p>
+      ) : (
+        <>
+          <div class="row">
+            <input type="search" class="field" aria-label={t('details.apps.search')} placeholder={t('search.apps.placeholder')} value={query} onInput={(event) => setQuery(event.currentTarget.value)} />
+            <span class="small muted" role="status">
+              {t('details.apps.count', { count: visible.length })}
+            </span>
+          </div>
+          {visible.length === 0 ? (
+            <p class="empty">{t('filter.noHits')}</p>
+          ) : (
+            <DataTable
+              label={t('details.apps')}
+              columns={[{ label: t('field.app') }, { label: t('field.version') }, { label: t('field.publisher') }]}
+              rows={visible.map((app, index) => ({
+                key: String(index),
+                cells: [orNotSpecified(i18n, app.name), orNotSpecified(i18n, app.version), orNotSpecified(i18n, app.publisher)].map((text) => <Highlight key={text} text={text} terms={terms} field="name" />),
+              }))}
+            />
+          )}
+        </>
+      )}
+      <AppsNote />
+    </>
+  );
+}
+
 interface DeviceDrawerProps {
   device: Device;
   /** Only for Lenovo clients. */
   biosItem: DeviceBios | null;
   bios: BiosData;
+  apps: AppsData['devices'];
+  /** Apps are only loaded when their section is open. */
+  appsOpen: boolean;
+  onAppsToggle: (open: boolean) => void;
   alerts: SecurityAlert[] | null;
   tenantName: string | null;
   demo: boolean;
   onClose: () => void;
 }
 
-export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo, onClose }: DeviceDrawerProps) {
+export function DeviceDrawer({ device, biosItem, bios, apps, appsOpen, onAppsToggle, alerts, tenantName, demo, onClose }: DeviceDrawerProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const own = alerts?.filter((alert) => alert.deviceIds.includes(device.id));
@@ -160,6 +225,12 @@ export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo,
         ]}
       />
       {biosItem && <BiosSection item={biosItem} bios={bios} demo={demo} />}
+      <details class="section" open={appsOpen} onToggle={(event) => onAppsToggle(event.currentTarget.open)}>
+        <summary>
+          <h3>{t('details.apps')}</h3>
+        </summary>
+        {appsOpen && <InstalledApps deviceId={device.id} apps={apps} />}
+      </details>
       <h3>{t('details.security')}</h3>
       <Facts
         facts={[[t('field.threatIntune'), <><StatusPill status={threatStatus(i18n, device.threat)} /> <span class="muted small">{threatStateLabel(i18n, device.threatState)}</span></>]]}

@@ -52,6 +52,11 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const data = useDashboard(source, consented);
   const { view, section, state, update } = useRoute();
   const [selected, setSelected] = useState<Device | null>(null);
+  const [appsOpen, setAppsOpen] = useState(false);
+  const closeDevice = useCallback(() => {
+    setSelected(null);
+    setAppsOpen(false);
+  }, []);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [notice, setNotice] = useState<PlainKey | null>(null);
   const i18n = useI18n();
@@ -70,7 +75,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const bios = useBios(source, lenovoIds, onBios && !data.devices.loading, selected && isLenovo(selected) ? selected.id : null);
   const { readings } = bios;
   const onApps = view === 'apps';
-  const apps = useApps(source, onApps && !data.waitingForConsent);
+  const apps = useApps(source, onApps && !data.waitingForConsent, selected && appsOpen ? selected.id : null);
   const biosCatalog = bios.catalog.data;
   const biosAll = useMemo(() => (onBios ? lenovo.map((device) => assessBios(device, readings.get(device.id), biosCatalog)) : []), [onBios, lenovo, readings, biosCatalog]);
   const biosItems = useMemo(() => filterBios(biosAll, filters), [biosAll, filters]);
@@ -205,7 +210,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           {data.refreshedAt && <span>{t('app.deviceData', { date: i18n.dateTime(data.refreshedAt) })}</span>}
         </Footer>
       </div>
-      {selected && <DeviceDrawer device={selected} biosItem={isLenovo(selected) ? assessBios(selected, readings.get(selected.id), biosCatalog) : null} bios={bios} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={() => setSelected(null)} />}
+      {selected && <DeviceDrawer device={selected} biosItem={isLenovo(selected) ? assessBios(selected, readings.get(selected.id), biosCatalog) : null} bios={bios} apps={apps.devices} appsOpen={appsOpen} onAppsToggle={setAppsOpen} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={closeDevice} />}
       {catalogOpen && <CatalogDialog catalog={data.catalog} onClose={() => setCatalogOpen(false)} />}
     </>
   );

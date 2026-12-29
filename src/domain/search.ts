@@ -48,6 +48,13 @@ export function parseSearch(query: string, aliases: ReadonlyMap<string, SearchFi
 /** The same syntax for lists without named fields. */
 export const parseWords = (query: string): SearchTerm[] => parseSearch(query, new Map());
 
+/** Whether the terms occur in any of the texts. */
+export function matchesWords(texts: readonly string[], terms: readonly SearchTerm[]): boolean {
+  if (terms.length === 0) return true;
+  const text = texts.join('\n').toLowerCase();
+  return terms.every(({ value, negate }) => text.includes(value) !== negate);
+}
+
 const cache = new WeakMap<Device, Record<SearchField, string>>();
 
 function searchText(device: Device): Record<SearchField, string> {
