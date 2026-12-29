@@ -1,6 +1,6 @@
 import type { AccountInfo, AuthenticationResult } from '@azure/msal-browser';
 import { appUrl, LOGIN_HOST } from '../config';
-import { adminConsentUrl, createConsentState } from './consent';
+import { adminConsentUrl, createConsentState, rememberFeatures } from './consent';
 import { classifyAuthError } from './errors';
 import { FEATURE_SCOPES, hasScopes, type Feature } from './scopes';
 
@@ -85,6 +85,7 @@ export async function createAuthService(clientId: string): Promise<{ service: Au
       leave(() => client.acquireTokenRedirect({ scopes: FEATURE_SCOPES[feature], ...(active ? { account: active } : {}) })),
     grantAdminConsent: (features) => {
       sessionStorage.setItem(RETURN_KEY, window.location.hash);
+      rememberFeatures(sessionStorage, features);
       const state = createConsentState(sessionStorage);
       window.location.assign(
         adminConsentUrl({ tenantId: active?.tenantId ?? null, clientId, redirectUri: appUrl(), features, state }),

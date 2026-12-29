@@ -2,6 +2,7 @@ import { LOGIN_HOST } from '../config';
 import { FEATURE_SCOPES, type Feature } from './scopes';
 
 const STATE_KEY = 'wd.consent.state';
+const FEATURES_KEY = 'wd.consent.features';
 const GRAPH = 'https://graph.microsoft.com/';
 
 export type ConsentResult = 'granted' | 'declined' | 'failed';
@@ -27,6 +28,15 @@ export function createConsentState(storage: Storage): string {
   const state = crypto.randomUUID();
   storage.setItem(STATE_KEY, state);
   return state;
+}
+
+export const rememberFeatures = (storage: Storage, features: Feature[]) => storage.setItem(FEATURES_KEY, features.join(' '));
+
+/** The features of the last consent request, returned once. */
+export function takeFeatures(storage: Storage): Feature[] {
+  const names = (storage.getItem(FEATURES_KEY) ?? '').split(' ');
+  storage.removeItem(FEATURES_KEY);
+  return (Object.keys(FEATURE_SCOPES) as Feature[]).filter((feature) => names.includes(feature));
 }
 
 /**
