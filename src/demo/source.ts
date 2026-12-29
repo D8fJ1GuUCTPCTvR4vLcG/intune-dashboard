@@ -167,7 +167,10 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
       load: async () => {
         if (cleared) return [];
         const releases = await loadCatalog(new AbortController().signal);
-        return Array.from({ length: HISTORY_DAYS }, (_, index): Snapshot => {
+        const history: Snapshot[] = [];
+        for (let index = 0; index < HISTORY_DAYS; index += 1) {
+          // Lets the browser draw and react between two days, which matters with thousands of devices.
+          await new Promise((resolve) => setTimeout(resolve));
           const time = now - (HISTORY_DAYS - 1 - index) * DAY;
           const date = localDay(new Date(time));
           const context = { evaluate: createPatchEvaluator(releases, date), releasesKnown: true, companies, skus, now: time };
@@ -176,8 +179,9 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
           const rows = devices.map((device) =>
             toDevice({ ...device.raw, osVersion: osVersionOn(device, releases, time), lastSyncDateTime: shift(device.raw.lastSyncDateTime) }, context),
           );
-          return { tenantId: TENANT, date, rows: aggregate(rows) };
-        });
+          history.push({ tenantId: TENANT, date, rows: aggregate(rows) });
+        }
+        return history;
       },
       save: () => Promise.resolve(),
       clear: () => {
