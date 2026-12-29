@@ -235,11 +235,17 @@ export async function expectReady(page: Page) {
   await expect(tile(page, 'Geräte gesamt')).toHaveText('4');
 }
 
+/**
+ * Firefox may report the sign-in host as a "bounce tracker" at any time, because the simulated sign-in page redirects
+ * back without a click. The message is about that page, not about the app.
+ */
+const BOUNCE_TRACKER = /“microsoftonline\.com” has been classified as a bounce tracker/;
+
 /** Collects everything a clean page must not produce. */
 export function watchProblems(page: Page): string[] {
   const problems: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') problems.push(message.text());
+    if ((message.type() === 'error' || message.type() === 'warning') && !BOUNCE_TRACKER.test(message.text())) problems.push(message.text());
   });
   page.on('pageerror', (cause) => problems.push(cause.message));
   page.on('requestfailed', (request) => problems.push(`${request.url()} ${request.failure()?.errorText ?? ''}`));
