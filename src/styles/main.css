@@ -145,6 +145,10 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; color
 .menu button { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 6px; border: 0; background: transparent; text-align: start; width: 100%; }
 .menu button:hover { background: var(--surface-hover); }
 .menu small { color: var(--text-2); }
+.menu.languages { width: 210px; }
+.languages button { flex-direction: row; justify-content: space-between; }
+.languages button[aria-pressed='true'] { font-weight: 600; }
+.languages button[aria-pressed='true']::after { content: '✓' / ''; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; width: 100%; }
 .chip {
   display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 2px 0 10px; border-radius: 999px; font-size: 12.5px;

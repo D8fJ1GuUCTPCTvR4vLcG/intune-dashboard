@@ -5,7 +5,7 @@ import { formatHash, VIEWS, type View, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { usePopup } from './components';
 import { Icon } from './icons';
-import { Logo, ThemeButton } from './Shell';
+import { LanguageMenu, Logo, ThemeButton } from './Shell';
 
 function AccountMenu({ account, tenantName, onSignOut }: { account: Account; tenantName: string | null; onSignOut: () => void }) {
   const { t } = useI18n();
@@ -96,6 +96,7 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
         <button type="button" class="btn icon" aria-label={t('catalog.title')} title={t('catalog.title')} onClick={onCatalog}>
           <Icon name="book" />
         </button>
+        <LanguageMenu />
         <ThemeButton />
         {account && <AccountMenu account={account} tenantName={data.tenantName} onSignOut={onSignOut} />}
       </div>

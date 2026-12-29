@@ -9,7 +9,7 @@ import { createGraphSource, type DataSource } from '../data/source';
 import { useI18n } from '../i18n/context';
 import type { PlainKey } from '../i18n/types';
 import { Dashboard } from './Dashboard';
-import { Footer, Logo, ThemeButton } from './Shell';
+import { Footer, LanguageMenu, Logo, ThemeButton } from './Shell';
 
 const DEMO_DEVICES = 600;
 const DEMO_LIMIT = 10_000;
@@ -56,6 +56,7 @@ const Page = ({ children }: { children: ComponentChildren }) => (
           Windows Dashboard <small>(Intune)</small>
         </h1>
         <span class="spacer" />
+        <LanguageMenu />
         <ThemeButton />
       </div>
       {children}
