@@ -135,6 +135,12 @@ tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 
 The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the number of commits including the new one. [`VERSION`](VERSION) is the single source of truth. The pre-commit hook runs all checks and updates the file; `npm ci` activates the hook. The workflow rejects a push whose version does not match, and the footer shows the version. Do not use `git commit --amend`: it would count the commit twice.
 
+## Test status
+
+- **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
+- **Manual, 2026-12-29:** a tenant administrator confirmed the sign-in on the live site with a real account.
+- **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
+
 ## Known limitations
 
 - The Defender risk score is not available, see [Risk](#risk).
