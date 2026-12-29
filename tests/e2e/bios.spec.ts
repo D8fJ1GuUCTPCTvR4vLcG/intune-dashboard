@@ -120,8 +120,11 @@ test('details load only their own device and link to Lenovo', async ({ page }) =
 });
 
 test('waits when Graph throttles and then completes', async ({ page }) => {
-  await mock(page, withLenovo({ bios: (url, call) => (deviceOf(url) === 'device-11' && call === 1 ? { status: 429, headers: { 'Retry-After': '2' } } : biosReply(url, call)) }));
+  await mock(page, withLenovo({ bios: (url, call) => (deviceOf(url) === 'device-11' && call === 1 ? { status: 429, headers: { 'Retry-After': '3' } } : biosReply(url, call)) }));
   await signIn(page, '#/bios');
+  await expect(banner(page, 'Microsoft Graph begrenzt die Anfragen')).toBeVisible();
+  // The answers of the other devices have arrived by now, but the requests still pause.
+  await idle(page, 800);
   await expect(banner(page, 'Microsoft Graph begrenzt die Anfragen')).toBeVisible();
   await expect(banner(page, /von 8 Geräten geprüft/)).toBeVisible();
   await expectTiles(page, ['8', '3', '2', '1', '3']);

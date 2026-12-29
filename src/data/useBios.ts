@@ -41,6 +41,12 @@ export function useBios(source: DataSource, deviceIds: readonly string[], active
       const controller = new AbortController();
       const { signal } = controller;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let pausedUntil = 0;
+      const onThrottle = (seconds: number) => {
+        if (signal.aborted) return;
+        pausedUntil = Date.now() + seconds * 1000;
+        setThrottled(seconds);
+      };
       const redraw = () => {
         clearTimeout(timer);
         timer = undefined;
@@ -49,12 +55,13 @@ export function useBios(source: DataSource, deviceIds: readonly string[], active
       const onReading = (id: string, reading: BiosReading) => {
         store.current.set(id, reading);
         timer ??= setTimeout(() => {
-          setThrottled(null);
+          // Answers to requests from before the pause still arrive. They do not end it.
+          if (Date.now() >= pausedUntil) setThrottled(null);
           redraw();
         }, REDRAW_MS);
       };
       setProblem(null);
-      readBiosVersions(missing, { read: source.biosVersion, onReading, signal, onThrottle: (seconds) => !signal.aborted && setThrottled(seconds) })
+      readBiosVersions(missing, { read: source.biosVersion, onReading, signal, onThrottle })
         .catch((error: unknown) => {
           if (signal.aborted) return;
           for (const id of missing) if (!store.current.has(id)) store.current.set(id, 'failed');
