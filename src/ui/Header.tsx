@@ -2,12 +2,13 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Account } from '../auth/service';
 import type { DashboardData } from '../data/useDashboard';
 import { formatHash, VIEWS, type View, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import { usePopup } from './components';
 import { Icon } from './icons';
-import { formatDateTime, formatNumber, relativeTime, VIEW_LABELS } from './labels';
 import { Logo, ThemeButton } from './Shell';
 
 function AccountMenu({ account, tenantName, onSignOut }: { account: Account; tenantName: string | null; onSignOut: () => void }) {
+  const { t } = useI18n();
   const { open, setOpen, root } = usePopup();
   return (
     <div ref={root}>
@@ -23,14 +24,14 @@ function AccountMenu({ account, tenantName, onSignOut }: { account: Account; ten
             {account.username}
           </p>
           <p>
-            <strong>Mandant</strong>
+            <strong>{t('field.tenant')}</strong>
             <br />
-            {tenantName ?? 'Name nicht verfügbar'}
+            {tenantName ?? t('header.tenantUnnamed')}
             <br />
             <span class="small muted">{account.tenantId}</span>
           </p>
           <button type="button" class="btn" onClick={onSignOut}>
-            Abmelden
+            {t('header.signOut')}
           </button>
         </div>
       </details>
@@ -39,14 +40,15 @@ function AccountMenu({ account, tenantName, onSignOut }: { account: Account; ten
 }
 
 function LastUpdate({ date }: { date: Date }) {
+  const i18n = useI18n();
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((value) => value + 1), 30_000);
     return () => clearInterval(timer);
   }, []);
   return (
-    <span class="small muted" title={formatDateTime(date)}>
-      Aktualisiert {relativeTime(date)}
+    <span class="small muted" title={i18n.dateTime(date)}>
+      {i18n.t('header.updated', { time: i18n.relative(date) })}
     </span>
   );
 }
@@ -61,6 +63,8 @@ interface HeaderProps {
 }
 
 export function Header({ data, account, view, state, onCatalog, onSignOut }: HeaderProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const demo = account === null;
   const busy = data.devices.loading;
   const openAlerts = data.alerts.data?.filter((alert) => alert.status !== 'resolved').length ?? 0;
@@ -70,15 +74,15 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
       <h1>
         Windows Dashboard <small>(Intune)</small>
       </h1>
-      {demo ? <span class="badge mock">Demo-Daten</span> : <span class="badge live">Live · Graph</span>}
-      <nav class="nav" aria-label="Bereiche">
+      {demo ? <span class="badge mock">{t('header.demo')}</span> : <span class="badge live">{t('header.live')}</span>}
+      <nav class="nav" aria-label={t('header.nav')}>
         {VIEWS.filter((item) => !demo || item !== 'permissions').map((item) => (
           <a key={item} href={formatHash(item, (item === 'bios') === (view === 'bios') ? state : { ...state, page: 1 })} aria-current={item === view ? 'page' : undefined}>
-            {VIEW_LABELS[item]}
+            {t(`view.${item}`)}
             {item === 'alerts' && openAlerts > 0 && (
-              <span class="count-badge" title={`${formatNumber(openAlerts)} offene Microsoft-Sicherheitsalarme`}>
-                {formatNumber(openAlerts)}
-                <span class="sr-only"> offene Sicherheitsalarme</span>
+              <span class="count-badge" title={t('header.openAlerts.hint', { count: openAlerts })}>
+                <span aria-hidden="true">{i18n.number(openAlerts)}</span>
+                <span class="sr-only">{t('header.openAlerts', { count: openAlerts })}</span>
               </span>
             )}
           </a>
@@ -87,9 +91,9 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
       <div class="actions">
         {data.refreshedAt && <LastUpdate date={data.refreshedAt} />}
         <button type="button" class="btn" disabled={busy} onClick={data.refresh}>
-          <Icon name="refresh" /> {busy ? 'Wird geladen …' : 'Aktualisieren'}
+          <Icon name="refresh" /> {busy ? t('value.loading') : t('header.refresh')}
         </button>
-        <button type="button" class="btn icon" aria-label="Windows-Build-Katalog" title="Windows-Build-Katalog" onClick={onCatalog}>
+        <button type="button" class="btn icon" aria-label={t('catalog.title')} title={t('catalog.title')} onClick={onCatalog}>
           <Icon name="book" />
         </button>
         <ThemeButton />

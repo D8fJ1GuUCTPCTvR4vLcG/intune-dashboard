@@ -6,13 +6,13 @@ import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
 import { computeUpdateAlerts } from '../domain/updateAlerts';
 import { filterDevices, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import { AlertsPanel } from './AlertsPanel';
 import { CompanyCard, MonthCard, VersionCard } from './charts';
 import { Card, Empty } from './components';
 import { DeviceTable } from './DeviceTable';
 import type { Update } from './FilterBar';
 import { KpiRow, PatchBar, RiskBar } from './Kpis';
-import { formatMonth } from './labels';
 import { TrendCard } from './TrendCard';
 
 interface OverviewProps {
@@ -45,18 +45,20 @@ function useFigures(all: Device[], state: ViewState) {
 }
 
 export function Overview({ data, all, devices, filters, state, update, demo, onSelect }: OverviewProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const catalog = data.catalog.data;
   const latestMonth = useMemo(() => catalog && latestPatchMonth(catalog, localDay(new Date())), [catalog]);
   const figures = useFigures(all, filters);
-  const unavailable = <Empty>Die Windows-Releasedaten sind nicht verfügbar.</Empty>;
+  const unavailable = <Empty>{t('release.unavailable')}</Empty>;
   return (
     <>
       <KpiRow kpis={figures.tiles} state={state} update={update} latestMonth={latestMonth} />
       <div class="grid-2">
-        <Card title="Patchstand" sub={latestMonth ? `gegenüber Patch Tuesday ${formatMonth(latestMonth)} · anklicken zum Filtern` : undefined}>
+        <Card title={t('field.patchLevel')} sub={latestMonth ? t('overview.patch.hint', { month: i18n.month(latestMonth) }) : undefined}>
           {latestMonth ? <PatchBar kpis={figures.patch} state={state} update={update} /> : unavailable}
         </Card>
-        <Card title="Update-Risiko (berechnet)" sub="Rückstand, Support, Synchronisierung, Konformität · keine Defender-Bewertung">
+        <Card title={t('field.updateRiskCalculated')} sub={t('overview.risk.hint')}>
           {latestMonth ? <RiskBar kpis={figures.risk} state={state} update={update} /> : unavailable}
         </Card>
       </div>

@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
+import { useI18n } from '../i18n/context';
 import { Icon } from './icons';
 
 const THEMES = ['auto', 'light', 'dark'] as const;
 type Theme = (typeof THEMES)[number];
 const THEME_KEY = 'wd.theme';
-const THEME_LABELS: Record<Theme, string> = { auto: 'System', light: 'Hell', dark: 'Dunkel' };
 
 function readTheme(): Theme {
   try {
@@ -20,6 +20,7 @@ export function applyTheme(theme: Theme = readTheme()): void {
 }
 
 export function ThemeButton() {
+  const { t } = useI18n();
   const [theme, setTheme] = useState(readTheme);
   const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? 'auto';
   const choose = () => {
@@ -32,7 +33,7 @@ export function ThemeButton() {
     }
   };
   return (
-    <button type="button" class="btn icon" aria-label={`Design: ${THEME_LABELS[theme]}`} title={`Design: ${THEME_LABELS[theme]} (weiter zu ${THEME_LABELS[next]})`} onClick={choose}>
+    <button type="button" class="btn icon" aria-label={t('theme.current', { theme: t(`theme.${theme}`) })} title={t('theme.switch', { theme: t(`theme.${theme}`), next: t(`theme.${next}`) })} onClick={choose}>
       <Icon name={theme} />
     </button>
   );
@@ -50,6 +51,6 @@ export const Logo = () => (
 export const Footer = ({ children }: { children?: ComponentChildren }) => (
   <footer class="footer">
     {children}
-    <span>Version {__APP_VERSION__}</span>
+    <span>{useI18n().t('app.version', { version: __APP_VERSION__ })}</span>
   </footer>
 );

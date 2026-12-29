@@ -6,32 +6,11 @@ import { isOver } from '../domain/patch';
 import { localDay } from '../domain/snapshots';
 import type { Device, SecurityAlert } from '../domain/types';
 import { useI18n } from '../i18n/context';
-import { BiosStatusPill, CATALOG_NOTE, INVENTORY_NOTE, SeverityPill } from './BiosView';
+import type { I18n } from '../i18n/i18n';
+import { BiosNote, BiosStatusPill, SeverityPill } from './BiosView';
 import { Dialog, ExternalLink, StatusPill } from './components';
 import { patchPillLabel, RiskMeter } from './DeviceTable';
-import {
-  ALERT_STATUS_LABELS,
-  alertTitle,
-  COMPANY_SOURCE_LABELS,
-  complianceStatus,
-  EDITION_LABELS,
-  formatAge,
-  formatDate,
-  formatDateTime,
-  formatMonth,
-  fullBuild,
-  hardwareLabel,
-  orUnknown,
-  OWNERSHIP_LABELS,
-  PATCH_LABELS,
-  relativeTime,
-  SEVERITY_LABELS,
-  supportEndLabel,
-  THREAT_LABELS,
-  THREAT_LEVEL_LABELS,
-  UPDATE_RISK_LABELS,
-  versionLabelOf,
-} from './labels';
+import { alertSeverityStatus, alertTitle, complianceStatus, fullBuild, hardwareLabel, orUnknown, ownershipLabel, patchStatus, supportEndLabel, threatStateLabel, threatStatus, updateRiskStatus, versionLabelOf } from './labels';
 
 const RELEASE_PAGES: Record<string, string> = {
   'Windows 11': 'https://learn.microsoft.com/windows/release-health/windows11-release-information',
@@ -51,51 +30,54 @@ const Facts = ({ facts }: { facts: [string, ComponentChildren][] }) => (
   </dl>
 );
 
-const KbLink = ({ kb }: { kb: string | null }) => (kb ? <ExternalLink href={kbUrl(kb)}>{kb}</ExternalLink> : <>keine KB ableitbar</>);
+const KbLink = ({ kb }: { kb: string | null }) => {
+  const { t } = useI18n();
+  return kb ? <ExternalLink href={kbUrl(kb)}>{kb}</ExternalLink> : <>{t('details.noKb')}</>;
+};
 
-function supportText({ supported, supportEnd }: Device): ComponentChildren {
-  if (supported === null) return 'Nicht ermittelbar';
-  if (supported) return supportEnd ? supportEndLabel(supportEnd) : 'Wird unterstützt';
+function supportText(i18n: I18n, { supported, supportEnd }: Device): ComponentChildren {
+  const { t } = i18n;
+  if (supported === null) return t('value.undetermined');
+  if (supported) return supportEnd ? supportEndLabel(i18n, supportEnd) : t('details.supported');
   const over = isOver(supportEnd, localDay(new Date())) && supportEnd !== 'ended';
-  return <span class="alarm">{over ? `${supportEndLabel(supportEnd)} (abgelaufen)` : 'Beendet'}</span>;
+  return <span class="alarm">{over ? t('details.supportOver', { date: supportEndLabel(i18n, supportEnd) }) : t('details.supportEnded')}</span>;
 }
 
 function BiosSection({ item, bios, demo }: { item: DeviceBios; bios: BiosData; demo: boolean }) {
-  const { t, text } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const { machineType, latest } = item;
   const failed = item.status === 'failed' || (!bios.catalog.data && !bios.catalog.loading);
   return (
     <>
-      <h3>BIOS (Lenovo)</h3>
+      <h3>{t('details.bios')}</h3>
       <Facts
         facts={[
-          ['BIOS-Status', <BiosStatusPill key="status" item={item} />],
-          ['Installiertes BIOS', item.installed ?? (item.pending ? 'Wird geladen …' : '–')],
-          ['Neuestes BIOS', latest ? biosName(latest) : bios.catalog.loading ? 'Wird geladen …' : '–'],
+          [t('field.biosStatus'), <BiosStatusPill key="status" item={item} />],
+          [t('field.installedBios'), item.installed ?? (item.pending ? t('value.loading') : '–')],
+          [t('field.latestBios'), latest ? biosName(latest) : bios.catalog.loading ? t('value.loading') : '–'],
           ...(latest
             ? ([
-                ['Veröffentlicht', latest.date ? `${formatDate(latest.date)} (${formatAge(ageInDays(latest.date, localDay(new Date())))})` : '–'],
-                ['Schweregrad (Lenovo)', <SeverityPill key="severity" item={item} />],
+                [t('field.released'), latest.date ? `${i18n.date(latest.date)} (${i18n.daysAgo(ageInDays(latest.date, localDay(new Date())))})` : '–'],
+                [t('field.severityLenovo'), <SeverityPill key="severity" item={item} />],
               ] as [string, ComponentChildren][])
             : []),
-          ['Maschinentyp', machineType ? [machineType, item.modelName].filter(Boolean).join(' · ') : 'Nicht zuordenbar'],
+          [t('field.machineType'), machineType ? [machineType, item.modelName].filter(Boolean).join(' · ') : t('filter.noMachineType')],
           ...(machineType && !demo
-            ? ([['Support', <ExternalLink key="support" href={lenovoSupportUrl(machineType)}>Treiber und BIOS bei Lenovo</ExternalLink>]] as [string, ComponentChildren][])
+            ? ([[t('details.support'), <ExternalLink key="support" href={lenovoSupportUrl(machineType)}>{t('details.lenovoLink')}</ExternalLink>]] as [string, ComponentChildren][])
             : []),
         ]}
       />
-      {item.note && <p class="note">{text(item.note)}</p>}
+      {item.note && <p class="note">{i18n.text(item.note)}</p>}
       {bios.problem && <p class="note">{t(bios.problem.text)}</p>}
       {failed && (
         <p>
           <button type="button" class="linkbtn" onClick={bios.retry}>
-            Erneut versuchen
+            {t('action.retry')}
           </button>
         </p>
       )}
-      <p class="note">
-        {INVENTORY_NOTE} {CATALOG_NOTE}
-      </p>
+      <BiosNote />
     </>
   );
 }
@@ -113,85 +95,84 @@ interface DeviceDrawerProps {
 
 export function DeviceDrawer({ device, biosItem, bios, alerts, tenantName, demo, onClose }: DeviceDrawerProps) {
   const i18n = useI18n();
-  const { text } = i18n;
+  const { t } = i18n;
   const own = alerts?.filter((alert) => alert.deviceIds.includes(device.id));
   const risk = device.updateRisk;
   const releasePage = RELEASE_PAGES[device.osFamily];
   return (
-    <Dialog kind="drawer" title={orUnknown(device.name)} onClose={onClose}>
+    <Dialog kind="drawer" title={orUnknown(i18n, device.name)} onClose={onClose}>
       <div class="row">
-        <StatusPill status={PATCH_LABELS[device.patchLevel]} label={patchPillLabel(device)} />
+        <StatusPill status={patchStatus(i18n, device.patchLevel)} label={patchPillLabel(i18n, device)} />
         {risk && (
           <>
             <RiskMeter device={device} />
-            <StatusPill status={UPDATE_RISK_LABELS[risk.level]} label={`Update-Risiko: ${UPDATE_RISK_LABELS[risk.level].label}`} />
+            <StatusPill status={updateRiskStatus(i18n, risk.level)} label={t('details.risk', { level: t(`updateRisk.${risk.level}`) })} />
           </>
         )}
       </div>
-      <h3>Gründe für das Update-Risiko (berechnet)</h3>
+      <h3>{t('details.reasons')}</h3>
       {!risk ? (
-        <p class="muted">Ohne Releasedaten lässt sich kein Update-Risiko berechnen.</p>
+        <p class="muted">{t('details.noRisk')}</p>
       ) : risk.reasons.length === 0 ? (
-        <p class="muted">Keine Auffälligkeiten.</p>
+        <p class="muted">{t('details.noReasons')}</p>
       ) : (
         <ul class="reasons">
           {risk.reasons.map((reason) => (
             <li key={reason.text[0]}>
-              <span>{text(reason.text)}</span>
+              <span>{i18n.text(reason.text)}</span>
               <span class="num muted nowrap">+{reason.points}</span>
             </li>
           ))}
         </ul>
       )}
-      <h3>Windows-Update</h3>
+      <h3>{t('details.windowsUpdate')}</h3>
       <Facts
         facts={[
-          ['Windows', versionLabelOf(device)],
-          ['Edition', EDITION_LABELS[device.edition]],
-          ['Vollständiger Build', fullBuild(device.build)],
+          [t('details.windows'), versionLabelOf(i18n, device)],
+          [t('field.edition'), t(`edition.${device.edition}`)],
+          [t('details.fullBuild'), fullBuild(i18n, device.build)],
           [
-            'Installiertes Update (abgeleitet)',
+            t('details.installedUpdate'),
             <>
-              {formatMonth(device.patchMonth)} · <KbLink kb={device.kb} />
-              {device.kbDate && <span class="muted"> vom {formatDate(device.kbDate)}</span>}
+              {i18n.month(device.patchMonth)} · {device.kbDate ? i18n.rich('details.kbReleased', { kb: <KbLink kb={device.kb} />, date: i18n.date(device.kbDate) }) : <KbLink kb={device.kb} />}
             </>,
           ],
-          ['Neuestes Update', device.latestBuild ? <>{device.latestBuild} · <KbLink kb={device.latestKb} /></> : 'Nicht ermittelbar'],
-          ['Monate zurück', device.monthsBehind ?? 'Nicht ermittelbar'],
-          ['Supportende', supportText(device)],
-          ...(releasePage ? [['Versionshinweise', <ExternalLink key="release" href={releasePage}>{device.osFamily} Release Information</ExternalLink>] as [string, ComponentChildren]] : []),
+          [t('details.latestUpdate'), device.latestBuild ? <>{device.latestBuild} · <KbLink kb={device.latestKb} /></> : t('value.undetermined')],
+          [t('field.monthsBehind'), device.monthsBehind ?? t('value.undetermined')],
+          [t('field.supportEnd'), supportText(i18n, device)],
+          ...(releasePage ? [[t('details.releaseNotes'), <ExternalLink key="release" href={releasePage}>{t('details.releaseLink', { os: device.osFamily })}</ExternalLink>] as [string, ComponentChildren]] : []),
         ]}
       />
-      {device.patchNote && <p class="note">{text(device.patchNote)}</p>}
-      <h3>Gerät</h3>
+      {device.patchNote && <p class="note">{i18n.text(device.patchNote)}</p>}
+      <h3>{t('field.device')}</h3>
       <Facts
         facts={[
-          ['Firma', <>{orUnknown(device.company)} <span class="muted small">({COMPANY_SOURCE_LABELS[device.companySource]})</span></>],
-          ['Mandant', tenantName ?? '–'],
-          ['Hauptbenutzer', [device.user, device.upn].filter(Boolean).join(' · ') || 'Kein Hauptbenutzer'],
-          ['Hardware', hardwareLabel(device)],
-          ['Seriennummer', device.serialNumber || '–'],
-          ['Besitz', OWNERSHIP_LABELS[device.ownership] ?? 'Unbekannt'],
-          ['Konformität', <StatusPill key="compliance" status={complianceStatus(device.compliance)} />],
-          ['Letzte Synchronisierung', device.lastSync ? <span class={device.stale ? 'alarm' : ''}>{`${formatDateTime(device.lastSync)} (${relativeTime(device.lastSync)})`}</span> : 'Nie'],
-          ['Intune-Geräte-ID', device.id],
-          ...(demo ? [] : [['Verwaltung', <ExternalLink key="intune" href={intuneUrl(device.id)}>Im Intune Admin Center öffnen</ExternalLink>] as [string, ComponentChildren]]),
+          [t('field.company'), <>{orUnknown(i18n, device.company)} <span class="muted small">({t(`companySource.${device.companySource}`)})</span></>],
+          [t('field.tenant'), tenantName ?? '–'],
+          [t('field.primaryUser'), [device.user, device.upn].filter(Boolean).join(' · ') || t('value.noPrimaryUser')],
+          [t('field.hardware'), hardwareLabel(i18n, device)],
+          [t('field.serialNumber'), device.serialNumber || '–'],
+          [t('field.ownership'), ownershipLabel(i18n, device.ownership)],
+          [t('field.compliance'), <StatusPill key="compliance" status={complianceStatus(i18n, device.compliance)} />],
+          [t('field.lastSync'), device.lastSync ? <span class={device.stale ? 'alarm' : ''}>{`${i18n.dateTime(device.lastSync)} (${i18n.relative(device.lastSync)})`}</span> : 'Nie'],
+          [t('field.intuneDeviceId'), device.id],
+          ...(demo ? [] : [[t('details.management'), <ExternalLink key="intune" href={intuneUrl(device.id)}>{t('details.intuneLink')}</ExternalLink>] as [string, ComponentChildren]]),
         ]}
       />
       {biosItem && <BiosSection item={biosItem} bios={bios} demo={demo} />}
-      <h3>Sicherheit (Microsoft)</h3>
+      <h3>{t('details.security')}</h3>
       <Facts
-        facts={[['Bedrohungsstatus (Intune)', <><StatusPill status={THREAT_LEVEL_LABELS[device.threat]} /> <span class="muted small">{THREAT_LABELS[device.threatState] ?? ''}</span></>]]}
+        facts={[[t('field.threatIntune'), <><StatusPill status={threatStatus(i18n, device.threat)} /> <span class="muted small">{threatStateLabel(i18n, device.threatState)}</span></>]]}
       />
       {!own ? (
-        <p class="note">Sicherheitsalarme sind derzeit nicht verfügbar.</p>
+        <p class="note">{t('details.alertsUnavailable')}</p>
       ) : own.length === 0 ? (
-        <p class="note">Keine Sicherheitsalarme zu diesem Gerät im geladenen Zeitraum.</p>
+        <p class="note">{t('details.noAlerts')}</p>
       ) : (
         <ul class="stack">
           {own.map((alert) => (
             <li key={alert.id}>
-              <StatusPill status={SEVERITY_LABELS[alert.severity]} /> {alertTitle(i18n, alert)} <span class="muted">– {ALERT_STATUS_LABELS[alert.status]}, {formatDate(alert.created)}</span>
+              <StatusPill status={alertSeverityStatus(i18n, alert.severity)} /> {alertTitle(i18n, alert)} <span class="muted">– {t(`alertStatus.${alert.status}`)}, {i18n.date(alert.created)}</span>
             </li>
           ))}
         </ul>

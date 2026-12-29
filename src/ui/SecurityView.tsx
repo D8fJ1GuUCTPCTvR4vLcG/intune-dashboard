@@ -7,12 +7,13 @@ import { ALERT_DAYS, ALERT_LIMIT } from '../graph/endpoints';
 import { Card, DataTable, Empty, ProblemMessage, StatusPill, type HandlersFor } from './components';
 import type { Update } from './FilterBar';
 import { SegmentedBar } from './Kpis';
-import { ALERT_STATUS_LABELS, alertTitle, formatDateTime, formatNumber, formatPercent, orUnknown, SEVERITY_LABELS, THREAT_LEVEL_LABELS } from './labels';
+import { alertSeverityStatus, alertTitle, orUnknown, threatStatus } from './labels';
 
 const SEVERITIES: AlertSeverity[] = ['high', 'medium', 'low', 'informational', 'unknown'];
 const STATUSES: AlertStatus[] = ['new', 'inProgress', 'resolved', 'unknown'];
 const ALERTS_SHOWN = 100;
 const DEVICES_SHOWN = 100;
+const COLUMNS = ['field.title', 'field.severity', 'field.status', 'field.device', 'field.source', 'field.created'] as const;
 
 const isOpen = (alert: SecurityAlert) => alert.status !== 'resolved';
 
@@ -35,6 +36,7 @@ interface SecurityViewProps {
 
 function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps) {
   const i18n = useI18n();
+  const { t } = i18n;
   const [openOnly, setOpenOnly] = useState(true);
   const byId = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
   const filtered = isFiltered(state);
@@ -42,8 +44,8 @@ function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps)
   const alerts = useMemo(() => (all && filtered ? all.filter((alert) => alert.deviceIds.some((id) => byId.has(id))) : all), [all, filtered, byId]);
   if (!alerts) {
     return (
-      <Card title="Microsoft-Sicherheitsalarme" sub="aus Microsoft Defender">
-        {data.alerts.problem ? <ProblemMessage problem={data.alerts.problem} handlers={handlers('alerts')} /> : <Empty>Wird geladen …</Empty>}
+      <Card title={t('security.alerts')} sub={t('security.source')}>
+        {data.alerts.problem ? <ProblemMessage problem={data.alerts.problem} handlers={handlers('alerts')} /> : <Empty>{t('value.loading')}</Empty>}
       </Card>
     );
   }
@@ -55,40 +57,40 @@ function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps)
   return (
     <>
       <div class="grid-2">
-        <Card title="Offene Alarme nach Schweregrad" sub="aus Microsoft Defender">
+        <Card title={t('security.bySeverity')} sub={t('security.source')}>
           <SegmentedBar
-            label="Offene Alarme nach Schweregrad"
-            segments={SEVERITIES.filter((key) => key !== 'unknown' || severities.has(key)).map((key) => ({ key, status: SEVERITY_LABELS[key], count: severities.get(key) ?? 0 }))}
+            label={t('security.bySeverity')}
+            segments={SEVERITIES.filter((key) => key !== 'unknown' || severities.has(key)).map((key) => ({ key, status: alertSeverityStatus(i18n, key), count: severities.get(key) ?? 0 }))}
           />
         </Card>
-        <Card title="Alle Alarme nach Status" sub={`letzte ${ALERT_DAYS} Tage`}>
+        <Card title={t('security.byStatus')} sub={t('security.period', { days: ALERT_DAYS })}>
           <DataTable
-            label="Alarme nach Status"
-            columns={[{ label: 'Status' }, { label: 'Alarme', number: true }, { label: 'Anteil', number: true }]}
+            label={t('security.byStatus.label')}
+            columns={[{ label: t('field.status') }, { label: t('field.alerts'), number: true }, { label: t('field.share'), number: true }]}
             rows={STATUSES.filter((key) => key !== 'unknown' || statuses.has(key)).map((key) => ({
               key,
-              cells: [ALERT_STATUS_LABELS[key], formatNumber(statuses.get(key) ?? 0), formatPercent(statuses.get(key) ?? 0, alerts.length)],
+              cells: [t(`alertStatus.${key}`), i18n.number(statuses.get(key) ?? 0), i18n.share(statuses.get(key) ?? 0, alerts.length)],
             }))}
           />
         </Card>
       </div>
       <Card
-        title="Microsoft-Sicherheitsalarme"
-        sub={`${formatNumber(visible.length)} Treffer · letzte ${ALERT_DAYS} Tage`}
+        title={t('security.alerts')}
+        sub={t('security.hits', { count: visible.length, days: ALERT_DAYS })}
         actions={
           <label class="option">
-            <input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.currentTarget.checked)} /> Nur offene
+            <input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.currentTarget.checked)} /> {t('security.openOnly')}
           </label>
         }
       >
-        {data.alertsTruncated && <p class="note">Es wurden nur die ersten {formatNumber(ALERT_LIMIT)} Alarme geladen.</p>}
-        {filtered && <p class="note">Bei aktiven Filtern erscheinen nur Alarme, die einem ausgewählten Gerät zugeordnet sind.</p>}
+        {data.alertsTruncated && <p class="note">{t('security.truncated', { number: ALERT_LIMIT })}</p>}
+        {filtered && <p class="note">{t('security.filtered')}</p>}
         {visible.length === 0 ? (
-          <Empty>Keine Alarme in dieser Auswahl.</Empty>
+          <Empty>{t('security.none')}</Empty>
         ) : (
           <DataTable
-            label="Alarmtabelle"
-            columns={['Titel', 'Schweregrad', 'Status', 'Gerät', 'Quelle', 'Erstellt'].map((label) => ({ label }))}
+            label={t('security.table')}
+            columns={COLUMNS.map((key) => ({ label: t(key) }))}
             rows={visible.slice(0, ALERTS_SHOWN).map((alert) => {
               const linked = alert.deviceIds.flatMap((id) => byId.get(id) ?? []);
               return {
@@ -101,28 +103,26 @@ function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps)
                   ) : (
                     alertTitle(i18n, alert)
                   ),
-                  <StatusPill key="severity" status={SEVERITY_LABELS[alert.severity]} />,
-                  ALERT_STATUS_LABELS[alert.status],
+                  <StatusPill key="severity" status={alertSeverityStatus(i18n, alert.severity)} />,
+                  t(`alertStatus.${alert.status}`),
                   linked.length > 0
                     ? linked.map((device) => (
                         <button key={device.id} type="button" class="linkbtn" onClick={() => onSelect(device)}>
-                          {orUnknown(device.name)}
+                          {orUnknown(i18n, device.name)}
                         </button>
                       ))
                     : alert.hosts.length > 0
-                      ? `${alert.hosts.join(', ')} (nicht in Intune)`
+                      ? t('security.notInIntune', { hosts: alert.hosts.join(', ') })
                       : '–',
-                  orUnknown(alert.product),
-                  formatDateTime(alert.created),
+                  orUnknown(i18n, alert.product),
+                  i18n.dateTime(alert.created),
                 ],
               };
             })}
           />
         )}
         {visible.length > ALERTS_SHOWN && (
-          <p class="note">
-            Es werden {ALERTS_SHOWN} von {formatNumber(visible.length)} Alarmen angezeigt, die schwersten zuerst.
-          </p>
+          <p class="note">{t('security.shown', { shown: ALERTS_SHOWN, total: visible.length })}</p>
         )}
       </Card>
     </>
@@ -130,45 +130,45 @@ function Alerts({ data, devices, state, handlers, onSelect }: SecurityViewProps)
 }
 
 function Threats({ devices, threatDevices, state, update, onSelect }: SecurityViewProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const counts = countBy(threatDevices, (device) => device.threat);
   const risky = devices.filter((device) => device.threat === 'high' || device.threat === 'medium').sort((a, b) => THREAT_LEVELS.indexOf(a.threat) - THREAT_LEVELS.indexOf(b.threat));
   return (
-    <Card title="Bedrohungsstatus (Intune)" sub="nicht das berechnete Update-Risiko" id="threats">
+    <Card title={t('field.threatIntune')} sub={t('security.threats.hint')} id="threats">
       <p class="note">
-        Quelle: partnerReportedThreatState aus Intune, gemeldet von Defender for Endpoint oder einem anderen Mobile-Threat-Defense-Anbieter. Dies ist nicht die Risikobewertung aus dem Defender-Portal.
+        {t('security.threats.source')}
       </p>
       {threatDevices.length === 0 ? (
-        <Empty>Keine Geräte in der Auswahl.</Empty>
+        <Empty>{t('devices.noneSelected')}</Empty>
       ) : (counts.get('unknown') ?? 0) === threatDevices.length ? (
-        <Empty>Kein Gerät meldet einen Bedrohungsstatus. Dafür muss Defender for Endpoint oder ein anderer Anbieter in Intune verbunden und lizenziert sein.</Empty>
+        <Empty>{t('security.threats.none')}</Empty>
       ) : (
         <>
           <SegmentedBar
-            label="Geräte nach Bedrohungsstatus"
-            segments={THREAT_LEVELS.map((key) => ({ key, status: THREAT_LEVEL_LABELS[key], count: counts.get(key) ?? 0 }))}
+            label={t('security.threats.label')}
+            segments={THREAT_LEVELS.map((key) => ({ key, status: threatStatus(i18n, key), count: counts.get(key) ?? 0 }))}
             selected={state.threat}
             onToggle={(key) => update({ threat: toggle(state.threat, key) })}
           />
           {risky.length > 0 && (
             <DataTable
-              label="Geräte mit hohem oder mittlerem Bedrohungsstatus"
-              columns={[{ label: 'Gerät' }, { label: 'Firma' }, { label: 'Bedrohungsstatus' }]}
+              label={t('security.threats.table')}
+              columns={[{ label: t('field.device') }, { label: t('field.company') }, { label: t('field.threat') }]}
               rows={risky.slice(0, DEVICES_SHOWN).map((device) => ({
                 key: device.id,
                 cells: [
                   <button key="name" type="button" class="linkbtn" onClick={() => onSelect(device)}>
-                    {orUnknown(device.name)}
+                    {orUnknown(i18n, device.name)}
                   </button>,
-                  orUnknown(device.company),
-                  <StatusPill key="threat" status={THREAT_LEVEL_LABELS[device.threat]} />,
+                  orUnknown(i18n, device.company),
+                  <StatusPill key="threat" status={threatStatus(i18n, device.threat)} />,
                 ],
               }))}
             />
           )}
           {risky.length > DEVICES_SHOWN && (
-            <p class="note">
-              Es werden {DEVICES_SHOWN} von {formatNumber(risky.length)} Geräten angezeigt. Alle finden Sie mit einem Klick auf die Stufe in der Gerätetabelle der Übersicht.
-            </p>
+            <p class="note">{t('security.threats.shown', { shown: DEVICES_SHOWN, total: risky.length })}</p>
           )}
         </>
       )}

@@ -3,14 +3,15 @@ import type { DashboardData } from '../data/useDashboard';
 import { trendPoints } from '../domain/trend';
 import { PATCH_LEVELS } from '../domain/types';
 import type { ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import { TrendChart, TrendLegend } from './charts';
 import { Card, DataTable, Empty } from './components';
 import type { Update } from './FilterBar';
-import { formatDate, formatNumber, PATCH_LABELS } from './labels';
-
-const figure = (value: number | null) => (value === null ? '–' : formatNumber(value));
 
 export function TrendCard({ data, state, update, demo }: { data: DashboardData; state: ViewState; update: Update; demo: boolean }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const figure = (value: number | null) => (value === null ? '–' : i18n.number(value));
   const [confirming, setConfirming] = useState(false);
   const { company, version, build, manufacturer } = state;
   const days = useMemo(() => trendPoints(data.history.data ?? [], { company, version, build, manufacturer }), [data.history.data, company, version, build, manufacturer]);
@@ -19,46 +20,46 @@ export function TrendCard({ data, state, update, demo }: { data: DashboardData; 
   const legacy = days.some((day) => day.legacy);
   const table = (
     <DataTable
-      label="Tageswerte"
+      label={t('trend.table')}
       columns={[
-        { label: 'Tag' },
-        ...PATCH_LEVELS.map((level) => ({ label: PATCH_LABELS[level].label, number: true })),
-        { label: 'Nicht unterstützt', number: true },
-        { label: 'Nicht synchronisiert', number: true },
-        { label: 'Gesamt', number: true },
+        { label: t('field.day') },
+        ...PATCH_LEVELS.map((level) => ({ label: t(`patch.${level}`), number: true })),
+        { label: t('trend.unsupported'), number: true },
+        { label: t('trend.stale'), number: true },
+        { label: t('field.total'), number: true },
       ]}
       rows={[...days].reverse().map((day) => ({
         key: day.date,
         cells: [
-          formatDate(day.date),
-          ...PATCH_LEVELS.map((level) => (level === 'behind2' && day.legacy ? `${figure(day.behind2)} (2+)` : figure(day[level]))),
+          i18n.date(day.date),
+          ...PATCH_LEVELS.map((level) => (level === 'behind2' && day.legacy ? t('trend.twoOrMore', { number: figure(day.behind2) }) : figure(day[level]))),
           figure(day.unsupported),
           figure(day.stale),
-          formatNumber(day.total),
+          i18n.number(day.total),
         ],
       }))}
     />
   );
   return (
-    <Card title="Verlauf" id="trend" sub="Tageswerte · Suche und Patchstand nicht berücksichtigt" table={days.length > 0 && table}>
+    <Card title={t('trend.title')} id="trend" sub={t('trend.hint')} table={days.length > 0 && table}>
       {data.history.loading && stored === 0 ? (
-        <Empty>Wird geladen …</Empty>
+        <Empty>{t('value.loading')}</Empty>
       ) : data.history.problem ? (
-        <Empty>Der lokale Verlauf ist nicht verfügbar. Möglicherweise blockiert der Browser die Speicherung, zum Beispiel im privaten Modus.</Empty>
+        <Empty>{t('trend.blocked')}</Empty>
       ) : !last ? (
-        <Empty>{stored === 0 ? 'Noch keine Tageswerte vorhanden.' : 'Keine Tageswerte für diese Filter.'}</Empty>
+        <Empty>{stored === 0 ? t('trend.empty') : t('trend.noMatch')}</Empty>
       ) : (
         <>
           <TrendLegend day={last} state={state} update={update} />
           <TrendChart days={days} />
-          {days.length === 1 && <p class="note">Bisher liegt ein Tageswert vor. Eine Linie entsteht ab dem zweiten Tag.</p>}
-          {legacy && <p class="note">Ältere Tageswerte unterscheiden nicht zwischen 2 und 3+ Monaten Rückstand. Die Linie „3+ Monate zurück“ beginnt deshalb später.</p>}
+          {days.length === 1 && <p class="note">{t('trend.oneDay')}</p>}
+          {legacy && <p class="note">{t('trend.legacy')}</p>}
         </>
       )}
       <p class="note">
         {demo
-          ? 'Synthetischer Verlauf. Im echten Betrieb beginnt er mit der ersten Nutzung in diesem Browser.'
-          : 'Der Verlauf entsteht in diesem Browser, mit einem Wert je Tag der Nutzung. Gespeichert werden nur zusammengefasste Zahlen, lokal und für höchstens 400 Tage.'}
+          ? t('trend.aboutDemo')
+          : t('trend.about')}
       </p>
       <div class="row">
         {confirming ? (
@@ -71,15 +72,15 @@ export function TrendCard({ data, state, update, demo }: { data: DashboardData; 
                 void data.clearHistory();
               }}
             >
-              Endgültig löschen
+              {t('trend.deleteConfirm')}
             </button>
             <button type="button" class="btn" onClick={() => setConfirming(false)}>
-              Abbrechen
+              {t('action.cancel')}
             </button>
           </>
         ) : (
           <button type="button" class="linkbtn" disabled={stored === 0} onClick={() => setConfirming(true)}>
-            Verlauf löschen
+            {t('trend.delete')}
           </button>
         )}
       </div>

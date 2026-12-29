@@ -438,7 +438,7 @@ export const de = {
   'details.installedUpdate': 'Installiertes Update (abgeleitet)',
   'details.latestUpdate': 'Neuestes Update',
   'details.noKb': 'keine KB ableitbar',
-  'details.kbDate': 'vom {date}',
+  'details.kbReleased': '{kb} vom {date}',
   'details.supported': 'Wird unterstützt',
   'details.supportOver': '{date} (abgelaufen)',
   'details.supportEnded': 'Beendet',
@@ -446,7 +446,6 @@ export const de = {
   'details.releaseLink': '{os} Release Information',
   'details.management': 'Verwaltung',
   'details.intuneLink': 'Im Intune Admin Center öffnen',
-  'details.syncedAt': '{date} ({age})',
   'details.security': 'Sicherheit (Microsoft)',
   'details.alertsUnavailable': 'Sicherheitsalarme sind derzeit nicht verfügbar.',
   'details.noAlerts': 'Keine Sicherheitsalarme zu diesem Gerät im geladenen Zeitraum.',
@@ -466,7 +465,6 @@ export const de = {
   'catalog.endIotLtsc': 'IoT LTSC',
   'catalog.patchTuesday': 'Patch Tuesday',
   'catalog.outOfBand': 'Außerplanmäßig',
-  'catalog.releasedAs': '{date} ({type})',
   'catalog.esu': 'Sicherheitsupdates für Windows 10 22H2 nach dem {date} gibt es nur mit Extended Security Updates (ESU).',
 
   // View "Updates"

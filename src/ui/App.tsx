@@ -68,7 +68,7 @@ const Page = ({ children }: { children: ComponentChildren }) => (
 
 const DemoLink = () => (
   <p>
-    <a href="?demo=1">Demo mit synthetischen Daten öffnen</a>
+    <a href="?demo=1">{useI18n().t('signIn.demo')}</a>
   </p>
 );
 
@@ -88,12 +88,12 @@ function SignIn({ auth, error: initialError, consent }: { auth: AuthService | nu
   const offerConsent = kind === 'consent' || kind === 'consentDeclined' || consent === 'declined' || consent === 'failed';
   return (
     <Page>
-      <p>Windows-Geräte Ihres Mandanten auf einen Blick: Patchstand, Risiko und Sicherheitsalarme. Die Anwendung liest nur und speichert keine Daten auf einem Server.</p>
+      <p>{t('signIn.intro')}</p>
       {message && (
         <div class="problem" role="alert">
           <strong>{t(message.title)}</strong>
           <p>{t(message.text)}</p>
-          {reference && <p class="note">Fehlercode: {reference}</p>}
+          {reference && <p class="note">{t('problem.reference', { code: reference })}</p>}
         </div>
       )}
       <div class="row">
@@ -109,16 +109,16 @@ function SignIn({ auth, error: initialError, consent }: { auth: AuthService | nu
             });
           }}
         >
-          Mit Microsoft anmelden
+          {t('signIn.button')}
         </button>
         {offerConsent && auth && (
           <button type="button" class="btn" onClick={() => auth.grantAdminConsent(['core'])}>
-            Administratorzustimmung erteilen
+            {t('action.consent')}
           </button>
         )}
         {!auth && (
           <button type="button" class="btn" onClick={() => window.location.reload()}>
-            Seite neu laden
+            {t('signIn.reload')}
           </button>
         )}
       </div>
@@ -128,6 +128,7 @@ function SignIn({ auth, error: initialError, consent }: { auth: AuthService | nu
 }
 
 export function App() {
+  const { t, rich } = useI18n();
   const [state, setState] = useState<State>({ step: 'loading' });
   useEffect(() => {
     void start().then(setState);
@@ -143,18 +144,15 @@ export function App() {
     case 'loading':
       return (
         <p class="empty" role="status">
-          Anwendung wird gestartet …
+          {t('app.starting')}
         </p>
       );
     case 'configuration':
       return (
         <Page>
           <div class="problem" role="alert">
-            <strong>Konfigurationsfehler</strong>
-            <p>
-              Es ist keine gültige Client-ID hinterlegt. Setzen Sie die GitHub-Actions-Variable <code>ENTRA_CLIENT_ID</code> und starten Sie die
-              Bereitstellung neu. Lokal gehört der Wert in <code>.env.local</code>.
-            </p>
+            <strong>{t('config.title')}</strong>
+            <p>{rich('config.text')}</p>
           </div>
           <DemoLink />
         </Page>

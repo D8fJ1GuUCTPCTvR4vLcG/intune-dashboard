@@ -1,9 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { FILTER_KEYS, isFiltered, noFilters, type FilterKey, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import { usePopup } from './components';
 import { Icon } from './icons';
-import { FILTER_LABELS, filterValueLabel, formatNumber } from './labels';
+import { FILTER_LABELS, filterValueLabel } from './labels';
 
 export type Update = (patch: Partial<ViewState>) => void;
 
@@ -34,14 +35,16 @@ interface MultiSelectProps {
 }
 
 function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { open, setOpen, root, button } = usePopup();
   const [search, setSearch] = useState('');
   const options = useMemo(() => (open ? optionsOf(name) : []), [open, optionsOf, name]);
   const selected = state[name];
-  const label = FILTER_LABELS[name];
+  const label = t(FILTER_LABELS[name]);
   const onChange = (values: string[]) => update({ [name]: values });
   const term = search.trim().toLowerCase();
-  const matches = options.filter(([value]) => filterValueLabel(name, value).toLowerCase().includes(term));
+  const matches = options.filter(([value]) => filterValueLabel(i18n, name, value).toLowerCase().includes(term));
   const [first = ''] = selected;
   return (
     <div class={picker ? 'select picker' : 'select'} ref={root}>
@@ -49,7 +52,7 @@ function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProp
         {picker ? (
           <span class="row">
             <span class="muted small">{label}</span>
-            <span class="value-label">{selected.length === 0 ? picker : selected.length === 1 ? filterValueLabel(name, first) : `${selected.length} ausgewählt`}</span>
+            <span class="value-label">{selected.length === 0 ? picker : selected.length === 1 ? filterValueLabel(i18n, name, first) : t('filter.selected', { number: selected.length })}</span>
           </span>
         ) : (
           <>
@@ -60,9 +63,9 @@ function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProp
         <Icon name="chevron" size={14} />
       </button>
       {open && (
-        <div class="popover" role="group" aria-label={`${label} auswählen`} onKeyDown={moveFocus}>
+        <div class="popover" role="group" aria-label={t('filter.choose', { field: label })} onKeyDown={moveFocus}>
           {options.length >= SEARCH_FROM && (
-            <input type="search" aria-label={`${label} suchen`} placeholder={`${label} suchen`} value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
+            <input type="search" aria-label={t('filter.search', { field: label })} placeholder={t('filter.search', { field: label })} value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
           )}
           <div class="options">
             {picker && !term && (
@@ -74,23 +77,23 @@ function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProp
             {matches.slice(0, VISIBLE_OPTIONS).map(([value, count]) => (
               <label key={value} class="option">
                 <input type="checkbox" checked={selected.includes(value)} onChange={(event) => onChange(event.currentTarget.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
-                <span>{filterValueLabel(name, value)}</span>
-                <small class="num">{formatNumber(count)}</small>
+                <span>{filterValueLabel(i18n, name, value)}</span>
+                <small class="num">{i18n.number(count)}</small>
               </label>
             ))}
-            {matches.length === 0 && <p class="empty">Keine Treffer</p>}
-            {matches.length > VISIBLE_OPTIONS && <p class="note">Weitere Einträge über die Suche</p>}
+            {matches.length === 0 && <p class="empty">{t('filter.noHits')}</p>}
+            {matches.length > VISIBLE_OPTIONS && <p class="note">{t('filter.moreHits')}</p>}
           </div>
           <div class="foot">
-            <span>{selected.length > 0 ? `${formatNumber(selected.length)} ausgewählt` : 'Keine Einschränkung'}</span>
+            <span>{selected.length > 0 ? t('filter.selected', { number: selected.length }) : t('filter.unrestricted')}</span>
             <span>
               {term !== '' && matches.length > 0 && (
                 <button type="button" class="linkbtn" onClick={() => onChange([...new Set([...selected, ...matches.map(([value]) => value)])])}>
-                  {formatNumber(matches.length)} Treffer auswählen
+                  {t('filter.selectHits', { count: matches.length })}
                 </button>
               )}
               <button type="button" class="linkbtn" disabled={selected.length === 0} onClick={() => onChange([])}>
-                Auswahl löschen
+                {t('filter.clear')}
               </button>
             </span>
           </div>
@@ -103,6 +106,8 @@ function MultiSelect({ name, optionsOf, state, update, picker }: MultiSelectProp
 const DEBOUNCE_MS = 150;
 
 function SearchBox({ value, update, results }: { value: string; update: Update; results: number }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [text, setText] = useState(value);
   const [help, setHelp] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -140,9 +145,9 @@ function SearchBox({ value, update, results }: { value: string; update: Update; 
       <input
         ref={input}
         type="search"
-        aria-label="Geräte durchsuchen"
+        aria-label={t('search.label')}
         aria-describedby="search-help"
-        placeholder="Gerät, Benutzer, Firma, Build, Seriennummer, KB …"
+        placeholder={t('search.placeholder')}
         value={text}
         onInput={(event) => write(event.currentTarget.value, DEBOUNCE_MS)}
         onFocus={() => setHelp(true)}
@@ -158,11 +163,11 @@ function SearchBox({ value, update, results }: { value: string; update: Update; 
       <span class="right">
         {text ? (
           <>
-            <span class="small muted num">{formatNumber(results)}</span>
+            <span class="small muted num">{i18n.number(results)}</span>
             <button
               type="button"
               class="clear"
-              aria-label="Suche löschen"
+              aria-label={t('search.clear')}
               onClick={() => {
                 write('', 0);
                 input.current?.focus();
@@ -176,17 +181,11 @@ function SearchBox({ value, update, results }: { value: string; update: Update; 
         )}
       </span>
       <div id="search-help" class={help && !text ? 'popover search-help' : 'sr-only'}>
-        Alle Wörter müssen vorkommen, Groß- und Kleinschreibung ist egal.
+        {t('search.help.intro')}
         <ul>
-          <li>
-            <code>contoso 24h2</code> mehrere Wörter grenzen ein
-          </li>
-          <li>
-            <code>benutzer:anna</code> <code>gerät:BER</code> <code>firma:retail</code> <code>build:26100.7</code> <code>sn:5CG</code> <code>kb:5143</code> <code>modell:book</code> sucht in einem Feld
-          </li>
-          <li>
-            <code>"Contoso Retail"</code> genaue Wortfolge, <code>-win10</code> schließt aus
-          </li>
+          <li>{i18n.rich('search.help.words')}</li>
+          <li>{i18n.rich('search.help.fields')}</li>
+          <li>{i18n.rich('search.help.phrase')}</li>
         </ul>
       </div>
     </div>
@@ -194,50 +193,48 @@ function SearchBox({ value, update, results }: { value: string; update: Update; 
 }
 
 function ShareButton() {
-  const [message, setMessage] = useState('');
+  const { t } = useI18n();
+  const [message, setMessage] = useState<'share.copied' | 'share.manual' | null>(null);
   useEffect(() => {
     if (!message) return undefined;
-    const timer = setTimeout(() => setMessage(''), 2500);
+    const timer = setTimeout(() => setMessage(null), 2500);
     return () => clearTimeout(timer);
   }, [message]);
   return (
     <button
       type="button"
       class="btn"
-      title="Link zu dieser Ansicht kopieren, mit Filtern, Suche und Sortierung"
+      title={t('share.hint')}
       onClick={() => {
         // Without clipboard access the address bar still holds the same link.
         void Promise.resolve()
           .then(() => navigator.clipboard.writeText(window.location.href))
           .then(
-            () => setMessage('Link kopiert'),
-            () => setMessage('Bitte Adresse kopieren'),
+            () => setMessage('share.copied'),
+            () => setMessage('share.manual'),
           );
       }}
     >
-      <Icon name="link" /> <span role="status">{message || 'Ansicht teilen'}</span>
+      <Icon name="link" /> <span role="status">{t(message ?? 'share.label')}</span>
     </button>
   );
 }
 
 export type ExportFormat = 'xlsx' | 'csv-semicolon' | 'csv-comma';
-const EXPORT_OPTIONS: [ExportFormat, string, string][] = [
-  ['xlsx', 'Excel (.xlsx)', 'Gefiltert und sortiert, mit einem Blatt zu den Filtern'],
-  ['csv-semicolon', 'CSV (Semikolon)', 'Für Excel mit deutschen Ländereinstellungen'],
-  ['csv-comma', 'CSV (Komma)', 'UTF-8, für andere Programme'],
-];
+const EXPORT_FORMATS: ExportFormat[] = ['xlsx', 'csv-semicolon', 'csv-comma'];
 
 function ExportMenu({ count, onExport }: { count: number; onExport: (format: ExportFormat) => void }) {
+  const { t } = useI18n();
   const { open, setOpen, root, button } = usePopup();
   return (
     <div class="select" ref={root}>
       <button ref={button} type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="download" /> Exportieren
+        <Icon name="download" /> {t('exportMenu.button')}
       </button>
       {open && (
-        <div class="popover menu end" role="group" aria-label="Exportformat">
-          <p>Aktuelle Auswahl: {formatNumber(count)} Geräte</p>
-          {EXPORT_OPTIONS.map(([format, label, hint]) => (
+        <div class="popover menu end" role="group" aria-label={t('exportMenu.label')}>
+          <p>{t('exportMenu.selection', { count })}</p>
+          {EXPORT_FORMATS.map((format) => (
             <button
               key={format}
               type="button"
@@ -248,8 +245,8 @@ function ExportMenu({ count, onExport }: { count: number; onExport: (format: Exp
                 onExport(format);
               }}
             >
-              {label}
-              <small>{hint}</small>
+              {t(`exportMenu.${format}`)}
+              <small>{t(`exportMenu.${format}.hint`)}</small>
             </button>
           ))}
         </div>
@@ -258,29 +255,34 @@ function ExportMenu({ count, onExport }: { count: number; onExport: (format: Exp
   );
 }
 
-const Chip = ({ label, value, onRemove }: { label: string; value?: string; onRemove: () => void }) => (
-  <li class="chip">
-    {value === undefined ? <b>{label}</b> : <span class="muted">{label}</span>}
-    {value !== undefined && <b>{value}</b>}
-    <button type="button" class="clear" aria-label={`Filter ${label}${value === undefined ? '' : ` ${value}`} entfernen`} onClick={onRemove}>
-      <Icon name="close" size={12} />
-    </button>
-  </li>
-);
+function Chip({ label, value, onRemove }: { label: string; value?: string; onRemove: () => void }) {
+  const { t } = useI18n();
+  return (
+    <li class="chip">
+      {value === undefined ? <b>{label}</b> : <span class="muted">{label}</span>}
+      {value !== undefined && <b>{value}</b>}
+      <button type="button" class="clear" aria-label={value === undefined ? t('filter.remove', { name: label }) : t('filter.removeValue', { field: label, value })} onClick={onRemove}>
+        <Icon name="close" size={12} />
+      </button>
+    </li>
+  );
+}
 
 function Chips({ state, update }: { state: ViewState; update: Update }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const chips: ComponentChildren[] = FILTER_KEYS.flatMap((key) =>
     state[key].map((value) => (
-      <Chip key={`${key}:${value}`} label={FILTER_LABELS[key]} value={filterValueLabel(key, value)} onRemove={() => update({ [key]: state[key].filter((item) => item !== value) })} />
+      <Chip key={`${key}:${value}`} label={t(FILTER_LABELS[key])} value={filterValueLabel(i18n, key, value)} onRemove={() => update({ [key]: state[key].filter((item) => item !== value) })} />
     )),
   );
-  if (state.q.trim()) chips.push(<Chip key="q" label="Suche" value={state.q} onRemove={() => update({ q: '' })} />);
+  if (state.q.trim()) chips.push(<Chip key="q" label={t('filter.query')} value={state.q} onRemove={() => update({ q: '' })} />);
   if (state.sync !== 'any') {
-    chips.push(<Chip key="sync" label={state.sync === 'stale' ? 'Ohne aktuelle Synchronisierung' : 'Synchronisiert aktuell'} onRemove={() => update({ sync: 'any' })} />);
+    chips.push(<Chip key="sync" label={state.sync === 'stale' ? t('filter.stale') : t('filter.recent')} onRemove={() => update({ sync: 'any' })} />);
   }
-  if (state.unsupported) chips.push(<Chip key="unsupported" label="Nicht unterstützte Version" onRemove={() => update({ unsupported: false })} />);
+  if (state.unsupported) chips.push(<Chip key="unsupported" label={t('filter.unsupported')} onRemove={() => update({ unsupported: false })} />);
   return (
-    <ul class="chips" aria-label="Aktive Filter">
+    <ul class="chips" aria-label={t('filter.active')}>
       {chips}
       <li>
         <button
@@ -288,7 +290,7 @@ function Chips({ state, update }: { state: ViewState; update: Update }) {
           class="linkbtn"
           onClick={() => update(noFilters())}
         >
-          Filter zurücksetzen
+          {t('filter.reset')}
         </button>
       </li>
     </ul>
@@ -306,11 +308,12 @@ interface FilterBarProps {
 }
 
 export function FilterBar({ more, optionsOf, state, update, results, onExport }: FilterBarProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const active = more.reduce((sum, key) => sum + state[key].length, 0);
   return (
-    <div class="filterbar" role="search" aria-label="Filter und Suche">
-      <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker="Alle Firmen" />
+    <div class="filterbar" role="search" aria-label={t('filter.label')}>
+      <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker={t('filter.allCompanies')} />
       <SearchBox value={state.q} update={update} results={results} />
       <button type="button" class="btn" aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
         <Icon name="filter" /> Weitere Filter

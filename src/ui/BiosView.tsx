@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { isOutdated } from '../data/releases';
 import type { BiosData } from '../data/useBios';
-import { ageInDays, BIOS_STATUSES, biosByModel, biosKpis, biosName, NOT_ASSESSABLE, recentReleases, type BiosKpis, type BiosRelease, type DeviceBios } from '../domain/bios';
+import { ageInDays, BIOS_STATUSES, biosByModel, biosKpis, biosName, NOT_ASSESSABLE, recentReleases, type BiosKpis, type DeviceBios } from '../domain/bios';
 import { filterBios, severityOf, sortBios } from '../domain/biosView';
 import { parseSearch } from '../domain/search';
 import { localDay } from '../domain/snapshots';
@@ -11,22 +11,30 @@ import { useI18n } from '../i18n/context';
 import { Card, DataTable, Empty, Highlight, ProblemMessage, StatusPill, type ProblemHandlers } from './components';
 import type { Update } from './FilterBar';
 import { SegmentedBar, Tile } from './Kpis';
-import { BIOS_LABELS, BIOS_SEVERITY_LABELS, formatAge, formatDate, formatDateTime, formatNumber, formatPercent, orUnknown, relativeTime } from './labels';
+import { biosSeverityStatus, biosStatusOf, orUnknown } from './labels';
 import { Pager, SortHeader, type SortColumn } from './table';
 
-export const INVENTORY_NOTE =
-  'Intune aktualisiert Hardwaredaten laut Microsoft nur alle sieben Tage ab der Registrierung, also seltener als die Gerätesynchronisierung. Ein kürzlich installiertes BIOS-Update kann deshalb verzögert erscheinen.';
-
-export const CATALOG_NOTE = '„Neuestes BIOS“ ist die neueste Version in den Katalogen von Lenovo. Auf der Support-Seite kann eine neue Version einige Tage früher stehen.';
+/** Explains why the installed and the latest version can lag behind. */
+export function BiosNote() {
+  const { t } = useI18n();
+  return (
+    <p class="note">
+      {t('bios.inventoryNote')} {t('bios.catalogNote')}
+    </p>
+  );
+}
 
 export function BiosStatusPill({ item }: { item: DeviceBios }) {
-  if (item.status) return <StatusPill status={BIOS_LABELS[item.status]} />;
-  return <span class="muted">{item.pending ? 'Wird geprüft …' : 'Katalog nicht verfügbar'}</span>;
+  const i18n = useI18n();
+  const { t } = i18n;
+  if (item.status) return <StatusPill status={biosStatusOf(i18n, item.status)} />;
+  return <span class="muted">{item.pending ? t('bios.checking') : t('bios.noCatalog')}</span>;
 }
 
 export function SeverityPill({ item }: { item: Pick<DeviceBios, 'latest'> }) {
+  const i18n = useI18n();
   const severity = severityOf(item);
-  return severity ? <StatusPill status={BIOS_SEVERITY_LABELS[severity]} /> : <>–</>;
+  return severity ? <StatusPill status={biosSeverityStatus(i18n, severity)} /> : <>–</>;
 }
 
 const same = (list: readonly string[], values: readonly string[]) => list.length === values.length && values.every((value) => list.includes(value));
@@ -40,39 +48,40 @@ interface TilesProps {
 }
 
 function Tiles({ kpis, models, hasCatalog, state, update }: TilesProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const partial = kpis.checked < kpis.total;
-  const figure = (value: number) => (hasCatalog ? formatNumber(value) : '–');
-  const foot = (text: string) => (!hasCatalog ? 'Lenovo-Daten nicht verfügbar' : partial ? `Zwischenstand · ${text}` : text);
-  const share = (value: number) => `${formatPercent(value, kpis.assessable)} von ${formatNumber(kpis.assessable)} bewertbaren`;
+  const figure = (value: number) => (hasCatalog ? i18n.number(value) : '–');
+  const foot = (text: string) => (!hasCatalog ? t('bios.kpi.unavailable') : partial ? t('bios.kpi.partial', { text }) : text);
+  const share = (value: number) => t('bios.kpi.share', { share: i18n.share(value, kpis.assessable), count: kpis.assessable });
   const pressed = (bios: readonly string[], severity: readonly string[] = []) => same(state.bios, bios) && same(state.severity, severity);
   const choose = (bios: readonly string[], severity: readonly string[] = []) => () => update(pressed(bios, severity) ? { bios: [], severity: [] } : { bios: [...bios], severity: [...severity] });
   return (
-    <div class="grid-kpi even" role="group" aria-label="BIOS-Kennzahlen">
-      <Tile label="Lenovo-Geräte" value={formatNumber(kpis.total)} foot={`${formatNumber(models)} Maschinentypen · ohne ThinkSystem-Server`} pressed={false} onClick={() => update(noDrillDown())} />
-      <Tile label="BIOS aktuell" tone="good" value={figure(kpis.status.current)} foot={foot(share(kpis.status.current))} pressed={pressed(['current'])} onClick={choose(['current'])} />
-      <Tile label="BIOS veraltet" tone="critical" value={figure(kpis.status.outdated)} foot={foot(share(kpis.status.outdated))} pressed={pressed(['outdated'])} onClick={choose(['outdated'])} />
+    <div class="grid-kpi even" role="group" aria-label={t('bios.kpi.label')}>
+      <Tile label={t('bios.kpi.devices')} value={i18n.number(kpis.total)} foot={t('bios.kpi.devices.foot', { count: models })} pressed={false} onClick={() => update(noDrillDown())} />
+      <Tile label={t('bios.kpi.current')} tone="good" value={figure(kpis.status.current)} foot={foot(share(kpis.status.current))} pressed={pressed(['current'])} onClick={choose(['current'])} />
+      <Tile label={t('bios.kpi.outdated')} tone="critical" value={figure(kpis.status.outdated)} foot={foot(share(kpis.status.outdated))} pressed={pressed(['outdated'])} onClick={choose(['outdated'])} />
       <Tile
-        label="Veraltet, Update kritisch"
+        label={t('bios.kpi.critical')}
         tone="critical"
         value={figure(kpis.outdatedCritical)}
-        foot={foot('Schweregrad laut Lenovo')}
+        foot={foot(t('bios.kpi.critical.foot'))}
         pressed={pressed(['outdated'], ['critical'])}
         onClick={choose(['outdated'], ['critical'])}
       />
-      <Tile label="Nicht bewertbar" tone="neutral" value={figure(kpis.notAssessable)} foot={foot('zählen nicht im Prozentwert')} pressed={pressed(NOT_ASSESSABLE)} onClick={choose(NOT_ASSESSABLE)} />
+      <Tile label={t('bios.kpi.notAssessable')} tone="neutral" value={figure(kpis.notAssessable)} foot={foot(t('bios.kpi.notAssessable.foot'))} pressed={pressed(NOT_ASSESSABLE)} onClick={choose(NOT_ASSESSABLE)} />
     </div>
   );
 }
 
 function Progress({ kpis }: { kpis: BiosKpis }) {
-  if (kpis.checked >= kpis.total) return <p class="sr-only" role="status">{`Alle ${formatNumber(kpis.total)} Lenovo-Geräte geprüft`}</p>;
-  const text = `${formatNumber(kpis.checked)} von ${formatNumber(kpis.total)} Geräten geprüft`;
+  const { t, rich } = useI18n();
+  const progress = { checked: kpis.checked, count: kpis.total };
+  if (kpis.checked >= kpis.total) return <p class="sr-only" role="status">{t('bios.progress.done', { number: kpis.total })}</p>;
   return (
     <div class="banner progress">
-      <span>
-        <strong>BIOS-Versionen werden geladen:</strong> {text}. Alle Zahlen sind bis dahin ein Zwischenstand.
-      </span>
-      <progress max={kpis.total} value={kpis.checked} aria-label="Fortschritt der BIOS-Prüfung" aria-valuetext={text} />
+      <span>{rich('bios.progress.banner', progress)}</span>
+      <progress max={kpis.total} value={kpis.checked} aria-label={t('bios.progress.label')} aria-valuetext={t('bios.progress.text', progress)} />
     </div>
   );
 }
@@ -80,35 +89,37 @@ function Progress({ kpis }: { kpis: BiosKpis }) {
 const MODELS_SHOWN = 10;
 
 function ModelCard({ items, state, update, today }: { items: DeviceBios[]; state: ViewState; update: Update; today: string }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [all, setAll] = useState(false);
   const rows = useMemo(() => biosByModel(items), [items]);
   const visible = all ? rows : rows.filter((row, index) => index < MODELS_SHOWN || state.machine.includes(row.machineType));
   return (
     <Card
-      title="Neuestes BIOS je Modell"
-      sub="Maschinentyp anklicken zum Filtern"
+      title={t('bios.models')}
+      sub={t('bios.models.hint')}
       actions={
         rows.length > MODELS_SHOWN && (
           <button type="button" class="linkbtn" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? 'Weniger anzeigen' : `Alle ${formatNumber(rows.length)} anzeigen`}
+            {all ? t('action.showLess') : t('action.showAll', { number: rows.length })}
           </button>
         )
       }
     >
       {rows.length === 0 ? (
-        <Empty>Für die Auswahl gibt es keine BIOS-Daten von Lenovo.</Empty>
+        <Empty>{t('bios.noLenovoData')}</Empty>
       ) : (
         <DataTable
-          label="Neuestes BIOS je Modell"
+          label={t('bios.models')}
           columns={[
-            { label: 'Maschinentyp' },
-            { label: 'Modell' },
-            { label: 'Neuestes BIOS' },
-            { label: 'Veröffentlicht' },
-            { label: 'Alter in Tagen', number: true },
-            { label: 'Schweregrad' },
-            { label: 'Geräte', number: true },
-            { label: 'Veraltet', number: true },
+            { label: t('field.machineType') },
+            { label: t('field.model') },
+            { label: t('field.latestBios') },
+            { label: t('field.released') },
+            { label: t('bios.models.age'), number: true },
+            { label: t('field.severity') },
+            { label: t('field.devices'), number: true },
+            { label: t('field.outdated'), number: true },
           ]}
           rows={visible.map(({ key, machineType, modelName, latest, devices, outdated }) => ({
             key,
@@ -118,11 +129,11 @@ function ModelCard({ items, state, update, today }: { items: DeviceBios[]; state
               </button>,
               modelName,
               biosName(latest),
-              formatDate(latest.date),
+              i18n.date(latest.date),
               ageInDays(latest.date, today) ?? '–',
               <SeverityPill key="severity" item={{ latest }} />,
-              formatNumber(devices),
-              formatNumber(outdated),
+              i18n.number(devices),
+              i18n.number(outdated),
             ],
           }))}
         />
@@ -132,18 +143,20 @@ function ModelCard({ items, state, update, today }: { items: DeviceBios[]; state
 }
 
 function RecentCard({ items, today }: { items: DeviceBios[]; today: string }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const rows = useMemo(() => biosByModel(items), [items]);
   const total = new Set(rows.map((row) => row.machineType)).size;
   return (
-    <Card title="Neue BIOS-Versionen" sub={`Maschinentypen der Auswahl, deren neuestes BIOS höchstens so alt ist · ${formatNumber(total)} insgesamt`}>
+    <Card title={t('bios.recent')} sub={t('bios.recent.hint', { total })}>
       {total === 0 ? (
-        <Empty>Für die Auswahl gibt es keine BIOS-Daten von Lenovo.</Empty>
+        <Empty>{t('bios.noLenovoData')}</Empty>
       ) : (
         <dl class="ages">
           {recentReleases(rows, today).map(({ days, types }) => (
             <div key={days}>
-              <dt>{days} Tage</dt>
-              <dd class="num">{formatNumber(types)}</dd>
+              <dt>{t('bios.recent.days', { count: days })}</dt>
+              <dd class="num">{i18n.number(types)}</dd>
             </div>
           ))}
         </dl>
@@ -153,35 +166,34 @@ function RecentCard({ items, today }: { items: DeviceBios[]; today: string }) {
 }
 
 const COLUMNS: SortColumn<BiosSortKey>[] = [
-  { key: 'name', label: 'Gerät' },
-  { key: 'company', label: 'Firma' },
-  { key: 'user', label: 'Benutzer' },
-  { key: 'model', label: 'Modell' },
-  { key: 'machine', label: 'Maschinentyp' },
-  { key: 'serial', label: 'Seriennummer' },
-  { key: 'installed', label: 'Installiertes BIOS' },
-  { key: 'latest', label: 'Neuestes BIOS' },
-  { key: 'released', label: 'Veröffentlicht', descendingFirst: true },
-  { key: 'severity', label: 'Schweregrad' },
-  { key: 'bios', label: 'BIOS-Status' },
-  { key: 'sync', label: 'Letzte Synchronisierung', descendingFirst: true },
+  { key: 'name', label: 'field.device' },
+  { key: 'company', label: 'field.company' },
+  { key: 'user', label: 'field.user' },
+  { key: 'model', label: 'field.model' },
+  { key: 'machine', label: 'field.machineType' },
+  { key: 'serial', label: 'field.serialNumber' },
+  { key: 'installed', label: 'field.installedBios' },
+  { key: 'latest', label: 'field.latestBios' },
+  { key: 'released', label: 'field.released', descendingFirst: true },
+  { key: 'severity', label: 'field.severity' },
+  { key: 'bios', label: 'field.biosStatus' },
+  { key: 'sync', label: 'field.lastSync', descendingFirst: true },
 ];
 
-const releaseAge = ({ date }: BiosRelease, today: string) => formatAge(ageInDays(date, today));
-
 function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBios[]; state: ViewState; update: Update; today: string; onSelect: (device: Device) => void }) {
-  const { text } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const { sort, descending } = state;
   const sorted = useMemo(() => sortBios(items, { sort, descending }), [items, sort, descending]);
   const page = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseSearch(state.q), [state.q]);
   return (
-    <Card title="Lenovo-Geräte" sub={<span role="status">{`${formatNumber(items.length)} Treffer · Zeile anklicken für Details`}</span>} id="devices">
+    <Card title={t('bios.kpi.devices')} sub={<span role="status">{t('devices.hits', { count: items.length })}</span>} id="devices">
       {items.length === 0 ? (
-        <Empty>Keine Geräte entsprechen der Suche und den Filtern.</Empty>
+        <Empty>{t('devices.noMatch')}</Empty>
       ) : (
         <>
-          <div class="table-wrap" tabIndex={0} role="region" aria-label="BIOS-Tabelle, horizontal scrollbar">
+          <div class="table-wrap" tabIndex={0} role="region" aria-label={t('bios.table')}>
             <table class="devices compact">
               <thead>
                 <tr>
@@ -204,14 +216,14 @@ function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBio
                             onSelect(device);
                           }}
                         >
-                          <Highlight text={orUnknown(device.name)} terms={terms} field="name" />
+                          <Highlight text={orUnknown(i18n, device.name)} terms={terms} field="name" />
                         </button>
                       </th>
                       <td>
-                        <Highlight text={orUnknown(device.company)} terms={terms} field="company" />
+                        <Highlight text={orUnknown(i18n, device.company)} terms={terms} field="company" />
                       </td>
                       <td>
-                        {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">Kein Hauptbenutzer</span>}
+                        {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">{t('value.noPrimaryUser')}</span>}
                         {device.user && device.upn && (
                           <div class="sub">
                             <Highlight text={device.upn} terms={terms} field="user" />
@@ -221,7 +233,7 @@ function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBio
                       <td>
                         {item.modelName}
                         <div class={item.modelName ? 'sub' : ''}>
-                          <Highlight text={orUnknown(device.model)} terms={terms} field="model" />
+                          <Highlight text={orUnknown(i18n, device.model)} terms={terms} field="model" />
                         </div>
                       </td>
                       <td>{item.machineType ?? '–'}</td>
@@ -229,18 +241,18 @@ function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBio
                       <td>{item.installed ?? '–'}</td>
                       <td>{latest ? biosName(latest) : '–'}</td>
                       <td>
-                        {formatDate(latest?.date ?? null)}
-                        {latest?.date && <div class="sub">{releaseAge(latest, today)}</div>}
+                        {i18n.date(latest?.date ?? null)}
+                        {latest?.date && <div class="sub">{i18n.daysAgo(ageInDays(latest.date, today))}</div>}
                       </td>
                       <td>
                         <SeverityPill item={item} />
                       </td>
-                      <td title={item.note ? text(item.note) : undefined}>
+                      <td title={item.note ? i18n.text(item.note) : undefined}>
                         <BiosStatusPill item={item} />
                       </td>
                       <td>
-                        <span class={device.stale ? 'alarm' : ''}>{relativeTime(device.lastSync)}</span>
-                        <div class="sub">{formatDateTime(device.lastSync)}</div>
+                        <span class={device.stale ? 'alarm' : ''}>{i18n.relative(device.lastSync)}</span>
+                        <div class="sub">{i18n.dateTime(device.lastSync)}</div>
                       </td>
                     </tr>
                   );
@@ -251,9 +263,7 @@ function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBio
           <Pager total={items.length} page={page.page} pages={page.pages} size={state.size} update={update} />
         </>
       )}
-      <p class="note">
-        {INVENTORY_NOTE} {CATALOG_NOTE}
-      </p>
+      <BiosNote />
     </Card>
   );
 }
@@ -273,6 +283,8 @@ interface BiosViewProps {
 }
 
 export function BiosView({ bios, all, items, filters, state, update, handlers, onSelect }: BiosViewProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const catalog = bios.catalog.data;
   const today = localDay(new Date());
   // Each element ignores the filter that it sets itself, so that its other values stay visible.
@@ -289,8 +301,8 @@ export function BiosView({ bios, all, items, filters, state, update, handlers, o
 
   if (all.length === 0) {
     return (
-      <Card title="Lenovo-Geräte">
-        <Empty>In diesem Mandanten sind keine Lenovo-Clients mit Windows in Intune registriert.</Empty>
+      <Card title={t('bios.kpi.devices')}>
+        <Empty>{t('bios.none')}</Empty>
       </Card>
     );
   }
@@ -300,47 +312,47 @@ export function BiosView({ bios, all, items, filters, state, update, handlers, o
       <Progress kpis={loading} />
       {bios.throttledSeconds !== null && (
         <div class="banner" role="status">
-          Microsoft Graph begrenzt die Anfragen. Die Prüfung wird in {bios.throttledSeconds} Sekunden fortgesetzt.
+          {t('bios.throttled', { count: bios.throttledSeconds })}
         </div>
       )}
       {bios.problem && (
-        <Card title="BIOS-Versionen konnten nicht geladen werden">
+        <Card title={t('bios.failed')}>
           <ProblemMessage problem={bios.problem} handlers={handlers} />
         </Card>
       )}
       {!bios.problem && failed > 0 && loading.checked === loading.total && (
         <div class="banner row" role="status">
-          <span>{failed === 1 ? 'Für ein Gerät' : `Für ${formatNumber(failed)} Geräte`} konnte die BIOS-Version nicht abgerufen werden.</span>
+          <span>{t('bios.someFailed', { count: failed })}</span>
           <button type="button" class="btn" onClick={bios.retry}>
-            Erneut versuchen
+            {t('action.retry')}
           </button>
         </div>
       )}
       {!catalog && !bios.catalog.loading && (
         <div class="banner row" role="alert">
-          <span>Die BIOS-Daten von Lenovo sind nicht verfügbar. Installierte Versionen werden angezeigt, aber nicht bewertet.</span>
+          <span>{t('bios.catalogMissing')}</span>
           <button type="button" class="btn" onClick={bios.retry}>
-            Erneut versuchen
+            {t('action.retry')}
           </button>
         </div>
       )}
       {catalog && isOutdated(catalog, new Date()) && (
         <div class="banner" role="status">
-          Die BIOS-Daten von Lenovo sind veraltet (Stand {formatDateTime(catalog.generatedAt)}). Neuere BIOS-Versionen können fehlen.
+          {t('bios.catalogOutdated', { date: i18n.dateTime(catalog.generatedAt) })}
         </div>
       )}
       <Tiles kpis={figures.tiles} models={figures.types} hasCatalog={catalog !== null} state={state} update={update} />
       <div class="grid-2">
-        <Card title="BIOS-Status" sub="anklicken zum Filtern">
+        <Card title={t('field.biosStatus')} sub={t('hint.filter')}>
           {catalog ? (
             <SegmentedBar
-              label="Lenovo-Geräte nach BIOS-Status"
-              segments={BIOS_STATUSES.map((key) => ({ key, status: BIOS_LABELS[key], count: figures.status.status[key] }))}
+              label={t('bios.status.label')}
+              segments={BIOS_STATUSES.map((key) => ({ key, status: biosStatusOf(i18n, key), count: figures.status.status[key] }))}
               selected={state.bios}
               onToggle={(key) => update({ bios: toggle(state.bios, key) })}
             />
           ) : (
-            <Empty>{bios.catalog.loading ? 'BIOS-Daten von Lenovo werden geladen …' : 'Die BIOS-Daten von Lenovo sind nicht verfügbar.'}</Empty>
+            <Empty>{bios.catalog.loading ? t('bios.catalogLoading') : t('bios.catalogUnavailable')}</Empty>
           )}
         </Card>
         <RecentCard items={items} today={today} />

@@ -1,21 +1,23 @@
 import { PAGE_SIZES, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
+import type { PlainKey } from '../i18n/types';
 import type { Update } from './FilterBar';
-import { formatNumber } from './labels';
 
 export interface SortColumn<K extends ViewState['sort']> {
   key: K;
-  label: string;
+  label: PlainKey;
   descendingFirst?: boolean;
 }
 
 export function SortHeader<K extends ViewState['sort']>({ column, state, update }: { column: SortColumn<K>; state: ViewState; update: Update }) {
+  const { t } = useI18n();
   const { key, label, descendingFirst = false } = column;
   const { sort, descending } = state;
   const active = sort === key;
   return (
     <th scope="col" class={active ? 'sorted' : ''} aria-sort={active ? (descending ? 'descending' : 'ascending') : 'none'}>
       <button type="button" onClick={() => update({ sort: key, descending: active ? !descending : descendingFirst })}>
-        {label} <span aria-hidden="true">{active && !descending ? '▲' : '▼'}</span>
+        {t(label)} <span aria-hidden="true">{active && !descending ? '▲' : '▼'}</span>
       </button>
     </th>
   );
@@ -23,19 +25,20 @@ export function SortHeader<K extends ViewState['sort']>({ column, state, update 
 
 /** Paging of the table in the card with the ID "devices". */
 export function Pager({ total, page, pages, size, update }: { total: number; page: number; pages: number; size: number; update: Update }) {
+  const { t } = useI18n();
   const first = (page - 1) * size;
   const turn = (next: number) => {
     update({ page: next });
     document.getElementById('devices')?.scrollIntoView();
   };
   return (
-    <nav class="pager" aria-label="Seiten">
+    <nav class="pager" aria-label={t('pager.label')}>
       <span class="num">
-        {formatNumber(first + 1)}–{formatNumber(Math.min(first + size, total))} von {formatNumber(total)}
+        {t('pager.range', { first: first + 1, last: Math.min(first + size, total), total })}
       </span>
       <span class="spacer" />
       <label>
-        Zeilen{' '}
+        {t('pager.rows')}{' '}
         <select value={size} onChange={(event) => update({ size: Number(event.currentTarget.value) })}>
           {PAGE_SIZES.map((option) => (
             <option key={option} value={option}>
@@ -45,13 +48,13 @@ export function Pager({ total, page, pages, size, update }: { total: number; pag
         </select>
       </label>
       <button type="button" class="btn" disabled={page === 1} onClick={() => turn(page - 1)}>
-        Zurück
+        {t('pager.previous')}
       </button>
       <span class="num">
-        Seite {formatNumber(page)} von {formatNumber(pages)}
+        {t('pager.page', { page, pages })}
       </span>
       <button type="button" class="btn" disabled={page === pages} onClick={() => turn(page + 1)}>
-        Weiter
+        {t('pager.next')}
       </button>
     </nav>
   );

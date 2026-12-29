@@ -3,38 +3,42 @@ import { useMemo } from 'preact/hooks';
 import { parseSearch } from '../domain/search';
 import type { Device } from '../domain/types';
 import { paginate, sortDevices, type SortKey, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
+import type { I18n } from '../i18n/i18n';
 import { Card, Empty, Highlight, StatusPill } from './components';
 import type { Update } from './FilterBar';
 import { Pager, SortHeader, type SortColumn } from './table';
-import { complianceStatus, formatDateTime, formatMonth, formatNumber, fullBuild, hardwareLabel, orUnknown, PATCH_LABELS, relativeTime, UPDATE_RISK_LABELS, versionLabelOf } from './labels';
+import { complianceStatus, fullBuild, hardwareLabel, orUnknown, patchStatus, UPDATE_RISK_TONES, versionLabelOf } from './labels';
 
 const COLUMNS: SortColumn<SortKey>[] = [
-  { key: 'name', label: 'Gerät' },
-  { key: 'company', label: 'Firma' },
-  { key: 'user', label: 'Benutzer' },
-  { key: 'build', label: 'Windows / Build', descendingFirst: true },
-  { key: 'months', label: 'Patchstand', descendingFirst: true },
-  { key: 'sync', label: 'Letzte Synchronisierung', descendingFirst: true },
-  { key: 'compliance', label: 'Konformität' },
-  { key: 'risk', label: 'Update-Risiko', descendingFirst: true },
+  { key: 'name', label: 'field.device' },
+  { key: 'company', label: 'field.company' },
+  { key: 'user', label: 'field.user' },
+  { key: 'build', label: 'field.windowsAndBuild', descendingFirst: true },
+  { key: 'months', label: 'field.patchLevel', descendingFirst: true },
+  { key: 'sync', label: 'field.lastSync', descendingFirst: true },
+  { key: 'compliance', label: 'field.compliance' },
+  { key: 'risk', label: 'field.updateRisk', descendingFirst: true },
 ];
 
 export function RiskMeter({ device }: { device: Device }) {
+  const { t } = useI18n();
   if (!device.updateRisk) return <>–</>;
   const { score, level } = device.updateRisk;
   return (
     <span class="risk">
       <span class="meter" aria-hidden="true">
-        <span class={`fill ${UPDATE_RISK_LABELS[level].tone}`} style={{ width: `${score}%` }} />
+        <span class={`fill ${UPDATE_RISK_TONES[level]}`} style={{ width: `${score}%` }} />
       </span>
       {score}
-      <span class="sr-only">{UPDATE_RISK_LABELS[level].label}</span>
+      <span class="sr-only">{t(`updateRisk.${level}`)}</span>
     </span>
   );
 }
 
-export const patchPillLabel = ({ patchLevel, monthsBehind }: Device): string =>
-  patchLevel === 'behind3plus' && monthsBehind !== null ? `${monthsBehind} Monate zurück` : PATCH_LABELS[patchLevel].label;
+/** Exact number of months instead of "3+ months behind" where it is known. */
+export const patchPillLabel = ({ t }: I18n, { patchLevel, monthsBehind }: Device): string =>
+  patchLevel === 'behind3plus' && monthsBehind !== null ? t('patch.monthsBehind', { count: monthsBehind }) : t(`patch.${patchLevel}`);
 
 interface DeviceTableProps {
   devices: Device[];
@@ -44,18 +48,20 @@ interface DeviceTableProps {
 }
 
 export function DeviceTable({ devices, state, update, onSelect }: DeviceTableProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { sort, descending } = state;
   const sorted = useMemo(() => sortDevices(devices, { sort, descending }), [devices, sort, descending]);
   const { items, page, pages } = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseSearch(state.q), [state.q]);
   const sub = (content: ComponentChildren) => <div class="sub">{content}</div>;
   return (
-    <Card title="Geräte" sub={<span role="status">{`${formatNumber(devices.length)} Treffer · Zeile anklicken für Details`}</span>} id="devices">
+    <Card title={t('field.devices')} sub={<span role="status">{t('devices.hits', { count: devices.length })}</span>} id="devices">
       {devices.length === 0 ? (
-        <Empty>Keine Geräte entsprechen der Suche und den Filtern.</Empty>
+        <Empty>{t('devices.noMatch')}</Empty>
       ) : (
         <>
-          <div class="table-wrap" tabIndex={0} role="region" aria-label="Gerätetabelle, horizontal scrollbar">
+          <div class="table-wrap" tabIndex={0} role="region" aria-label={t('table.devices')}>
             <table class="devices">
               <thead>
                 <tr>
@@ -76,32 +82,32 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
                           onSelect(device);
                         }}
                       >
-                        <Highlight text={orUnknown(device.name)} terms={terms} field="name" />
+                        <Highlight text={orUnknown(i18n, device.name)} terms={terms} field="name" />
                       </button>
-                      {sub(<Highlight text={hardwareLabel(device)} terms={terms} field="model" />)}
-                      {device.serialNumber && sub(<>SN <Highlight text={device.serialNumber} terms={terms} field="serial" /></>)}
+                      {sub(<Highlight text={hardwareLabel(i18n, device)} terms={terms} field="model" />)}
+                      {device.serialNumber && sub(i18n.rich('table.serial', { serial: <Highlight text={device.serialNumber} terms={terms} field="serial" /> }))}
                     </th>
                     <td>
-                      <Highlight text={orUnknown(device.company)} terms={terms} field="company" />
+                      <Highlight text={orUnknown(i18n, device.company)} terms={terms} field="company" />
                     </td>
                     <td>
-                      {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">Kein Hauptbenutzer</span>}
+                      {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">{t('value.noPrimaryUser')}</span>}
                       {device.user && device.upn && sub(<Highlight text={device.upn} terms={terms} field="user" />)}
                     </td>
                     <td>
-                      <Highlight text={versionLabelOf(device)} terms={terms} field="build" />{' '}
+                      <Highlight text={versionLabelOf(i18n, device)} terms={terms} field="build" />{' '}
                       {device.supported === false && (
-                        <span class="alarm small" title="Der Support für diese Version und Edition ist beendet">
-                          Supportende
+                        <span class="alarm small" title={t('table.supportEnded.hint')}>
+                          {t('field.supportEnd')}
                         </span>
                       )}
-                      {sub(<Highlight text={fullBuild(device.build)} terms={terms} field="build" />)}
+                      {sub(<Highlight text={fullBuild(i18n, device.build)} terms={terms} field="build" />)}
                     </td>
                     <td>
-                      <StatusPill status={PATCH_LABELS[device.patchLevel]} label={patchPillLabel(device)} />
+                      <StatusPill status={patchStatus(i18n, device.patchLevel)} label={patchPillLabel(i18n, device)} />
                       {sub(
                         <>
-                          {formatMonth(device.patchMonth)}
+                          {i18n.month(device.patchMonth)}
                           {device.kb && (
                             <>
                               {' · '}
@@ -112,11 +118,11 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
                       )}
                     </td>
                     <td>
-                      <span class={device.stale ? 'alarm' : ''}>{relativeTime(device.lastSync)}</span>
-                      {sub(formatDateTime(device.lastSync))}
+                      <span class={device.stale ? 'alarm' : ''}>{i18n.relative(device.lastSync)}</span>
+                      {sub(i18n.dateTime(device.lastSync))}
                     </td>
                     <td>
-                      <StatusPill status={complianceStatus(device.compliance)} />
+                      <StatusPill status={complianceStatus(i18n, device.compliance)} />
                     </td>
                     <td>
                       <RiskMeter device={device} />
@@ -129,7 +135,7 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
           <Pager total={devices.length} page={page} pages={pages} size={state.size} update={update} />
         </>
       )}
-      <p class="note">Die KB-Nummer ist aus Build und Revision abgeleitet. Intune liefert kein vollständiges Inventar installierter Updates.</p>
+      <p class="note">{t('table.kbNote')}</p>
     </Card>
   );
 }

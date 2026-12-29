@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import type { Kpis } from '../domain/kpis';
-import { STALE_DAYS } from '../domain/risk';
+import { CRITICAL_FROM, STALE_DAYS } from '../domain/risk';
 import { PATCH_LEVELS, UPDATE_RISK_LEVELS, type PatchLevel } from '../domain/types';
 import { noDrillDown, toggle, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import type { Update } from './FilterBar';
 import { StatusIcon } from './icons';
-import { formatMonth, formatNumber, formatPercent, PATCH_LABELS, UPDATE_RISK_LABELS, type Status, type Tone } from './labels';
+import { PATCH_TONES, patchStatus, updateRiskStatus, type Status, type Tone } from './labels';
 
 interface Segment<K extends string> {
   key: K;
@@ -23,6 +24,8 @@ interface SegmentedBarProps<K extends string> {
 
 /** One whole split into parts. The legend carries icon, name and count of every part. */
 export function SegmentedBar<K extends string>({ label, segments, selected = [], onToggle }: SegmentedBarProps<K>) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const total = segments.reduce((sum, segment) => sum + segment.count, 0);
   return (
     <>
@@ -30,12 +33,12 @@ export function SegmentedBar<K extends string>({ label, segments, selected = [],
         {segments
           .filter(({ count }) => count > 0)
           .map(({ key, status, count }) => {
-            const text = `${status.label}: ${formatNumber(count)} (${formatPercent(count, total)})`;
+            const text = t('segment.title', { name: status.label, number: count, share: i18n.share(count, total) });
             const props = {
               class: `seg ${status.tone}${selected.length > 0 && !selected.includes(key) ? ' dim' : ''}`,
               style: { flexGrow: count },
               title: text,
-              children: count / total >= 0.07 ? `${Math.round((count / total) * 100)} %` : '',
+              children: count / total >= 0.07 ? i18n.percent(count / total) : '',
             };
             // The legend offers the same action to the keyboard.
             return onToggle ? <button key={key} type="button" tabIndex={-1} onClick={() => onToggle(key)} {...props} /> : <span key={key} {...props} />;
@@ -46,7 +49,7 @@ export function SegmentedBar<K extends string>({ label, segments, selected = [],
           const content = (
             <>
               <StatusIcon tone={status.tone} />
-              {status.label} <b>{formatNumber(count)}</b>
+              {status.label} <b>{i18n.number(count)}</b>
             </>
           );
           return onToggle ? (
@@ -62,23 +65,31 @@ export function SegmentedBar<K extends string>({ label, segments, selected = [],
   );
 }
 
-export const PatchBar = ({ kpis, state, update }: { kpis: Kpis; state: ViewState; update: Update }) => (
-  <SegmentedBar
-    label="Geräte nach Patchstand"
-    segments={PATCH_LEVELS.map((key) => ({ key, status: PATCH_LABELS[key], count: kpis.level[key] }))}
-    selected={state.status}
-    onToggle={(key) => update({ status: toggle(state.status, key) })}
-  />
-);
+export function PatchBar({ kpis, state, update }: { kpis: Kpis; state: ViewState; update: Update }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  return (
+    <SegmentedBar
+      label={t('overview.patch.label')}
+      segments={PATCH_LEVELS.map((key) => ({ key, status: patchStatus(i18n, key), count: kpis.level[key] }))}
+      selected={state.status}
+      onToggle={(key) => update({ status: toggle(state.status, key) })}
+    />
+  );
+}
 
-export const RiskBar = ({ kpis, state, update }: { kpis: Kpis; state: ViewState; update: Update }) => (
-  <SegmentedBar
-    label="Geräte nach Update-Risiko"
-    segments={UPDATE_RISK_LEVELS.map((key) => ({ key, status: UPDATE_RISK_LABELS[key], count: kpis.risk[key] }))}
-    selected={state.risk}
-    onToggle={(key) => update({ risk: toggle(state.risk, key) })}
-  />
-);
+export function RiskBar({ kpis, state, update }: { kpis: Kpis; state: ViewState; update: Update }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  return (
+    <SegmentedBar
+      label={t('overview.risk.label')}
+      segments={UPDATE_RISK_LEVELS.map((key) => ({ key, status: updateRiskStatus(i18n, key), count: kpis.risk[key] }))}
+      selected={state.risk}
+      onToggle={(key) => update({ risk: toggle(state.risk, key) })}
+    />
+  );
+}
 
 export function Tile({ label, tone, value, foot, pressed, onClick }: { label: string; tone?: Tone; value: string; foot: ComponentChildren; pressed: boolean; onClick: () => void }) {
   return (
@@ -102,77 +113,78 @@ interface KpiRowProps {
 }
 
 export function KpiRow({ kpis, state, update, latestMonth }: KpiRowProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { total } = kpis;
   // Without release data these figures would be wrong, not zero.
   const known = latestMonth !== null;
-  const figure = (value: number) => (known ? formatNumber(value) : '–');
-  const share = (value: number, hint = '') => (known ? `${formatPercent(value, total)}${hint}` : 'Releasedaten nicht verfügbar');
+  const figure = (value: number) => (known ? i18n.number(value) : '–');
+  const share = (value: number) => i18n.share(value, total);
+  const foot = (text: string) => (known ? text : t('release.missing'));
   const only = (list: readonly string[], value: string) => list.length === 1 && list[0] === value;
-  const levelTile = (level: PatchLevel, hint = '') => (
+  const levelTile = (level: PatchLevel) => (
     <Tile
-      label={PATCH_LABELS[level].label}
-      tone={PATCH_LABELS[level].tone}
+      label={patchStatus(i18n, level).label}
+      tone={PATCH_TONES[level]}
       value={figure(kpis.level[level])}
-      foot={share(kpis.level[level], hint)}
+      foot={foot(level === 'behind3plus' ? t('kpi.behind3plus.foot', { share: share(kpis.level[level]) }) : share(kpis.level[level]))}
       pressed={only(state.status, level)}
       onClick={() => update({ status: only(state.status, level) ? [] : [level] })}
     />
   );
   return (
-    <div class="grid-kpi" role="group" aria-label="Kennzahlen">
+    <div class="grid-kpi" role="group" aria-label={t('kpi.label')}>
       <div class="tile hero">
         <span class="label">
-          <StatusIcon tone="good" /> {known ? `Aktuell mit Sicherheitsupdate ${formatMonth(latestMonth)}` : 'Aktuelle Geräte'}
+          <StatusIcon tone="good" /> {known ? t('kpi.current', { month: i18n.month(latestMonth) }) : t('kpi.currentUnknown')}
         </span>
-        <span class="value num">{known ? formatPercent(kpis.level.current, total) : '–'}</span>
+        <span class="value num">{known ? i18n.share(kpis.level.current, total) : '–'}</span>
         <span class="foot">
-          {known
-            ? `${formatNumber(kpis.level.current)} von ${formatNumber(total)} Geräten · Update-Risiko im Mittel ${kpis.averageRisk ?? '–'}`
-            : 'Releasedaten nicht verfügbar'}
+          {foot(t('kpi.current.foot', { current: kpis.level.current, count: total, risk: kpis.averageRisk ?? '–' }))}
         </span>
         {known && (
           <span class="meter" aria-hidden="true">
             {PATCH_LEVELS.filter((level) => kpis.level[level] > 0).map((level) => (
-              <span key={level} class={`fill ${PATCH_LABELS[level].tone}`} style={{ flexGrow: kpis.level[level] }} />
+              <span key={level} class={`fill ${PATCH_TONES[level]}`} style={{ flexGrow: kpis.level[level] }} />
             ))}
           </span>
         )}
       </div>
       <Tile
-        label="Geräte gesamt"
-        value={formatNumber(total)}
-        foot={`${formatNumber(kpis.windows11)} Windows 11 · ${formatNumber(kpis.windows10)} Windows 10`}
+        label={t('kpi.total')}
+        value={i18n.number(total)}
+        foot={t('kpi.total.foot', { windows11: kpis.windows11, windows10: kpis.windows10 })}
         pressed={false}
         onClick={() => update(noDrillDown())}
       />
       {levelTile('behind1')}
       {levelTile('behind2')}
-      {levelTile('behind3plus', ' · größter Rückstand')}
+      {levelTile('behind3plus')}
       <Tile
-        label={`Nicht synchronisiert > ${STALE_DAYS} Tage`}
-        value={formatNumber(kpis.stale)}
-        foot={`${formatPercent(kpis.stale, total)} · Daten evtl. veraltet`}
+        label={t('kpi.stale', { days: STALE_DAYS })}
+        value={i18n.number(kpis.stale)}
+        foot={t('kpi.stale.foot', { share: share(kpis.stale) })}
         pressed={state.sync === 'stale'}
         onClick={() => update({ sync: state.sync === 'stale' ? 'any' : 'stale' })}
       />
       <Tile
-        label="Noch Windows 10"
-        value={formatNumber(kpis.windows10)}
-        foot={`${formatPercent(kpis.windows10, total)} · Support nur mit ESU oder LTSC`}
+        label={t('kpi.windows10')}
+        value={i18n.number(kpis.windows10)}
+        foot={t('kpi.windows10.foot', { share: share(kpis.windows10) })}
         pressed={only(state.os, 'Windows 10')}
         onClick={() => update({ os: only(state.os, 'Windows 10') ? [] : ['Windows 10'] })}
       />
       <Tile
-        label="Nicht unterstützte Version"
+        label={t('filter.unsupported')}
         value={figure(kpis.unsupported)}
-        foot={share(kpis.unsupported, ' · Supportende überschritten')}
+        foot={foot(t('kpi.unsupported.foot', { share: share(kpis.unsupported) }))}
         pressed={state.unsupported}
         onClick={() => update({ unsupported: !state.unsupported })}
       />
       <Tile
-        label="Kritisches Update-Risiko"
+        label={t('kpi.critical')}
         value={figure(kpis.risk.critical)}
-        foot={share(kpis.risk.critical, ' · berechnet, ab 75 Punkten')}
+        foot={foot(t('kpi.critical.foot', { share: share(kpis.risk.critical), points: CRITICAL_FROM }))}
         pressed={only(state.risk, 'critical')}
         onClick={() => update({ risk: only(state.risk, 'critical') ? [] : ['critical'] })}
       />

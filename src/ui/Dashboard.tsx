@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { authMessage, classifyAuthError } from '../auth/errors';
 import type { Feature } from '../auth/scopes';
 import type { AuthService } from '../auth/service';
@@ -19,7 +19,6 @@ import { DeviceDrawer } from './DeviceDrawer';
 import { exportBios, exportDevices } from './download';
 import { FilterBar, type ExportFormat, type OptionsOf, type Update } from './FilterBar';
 import { Header } from './Header';
-import { formatDateTime, formatNumber, VIEW_LABELS } from './labels';
 import { Overview } from './Overview';
 import { PermissionsView } from './PermissionsView';
 import { SecurityView } from './SecurityView';
@@ -79,9 +78,9 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
     [all, onBios, biosAll, filters],
   );
 
-  useEffect(() => {
-    document.title = `${VIEW_LABELS[view]} – Windows Dashboard (Intune)`;
-  }, [view]);
+  useLayoutEffect(() => {
+    document.title = t('app.pageTitle', { view: t(`view.${view}`) });
+  }, [t, view]);
 
   const shownView = useRef(view);
   useEffect(() => {
@@ -110,9 +109,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const onExport = (format: ExportFormat) => {
     const context = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo, i18n };
     const done = onBios ? exportBios(format, sortBios(biosItems, state), biosCatalog, context) : exportDevices(format, sortDevices(devices, state), context);
-    done.catch(() =>
-      setNotice('exportMenu.failed'),
-    );
+    done.catch(() => setNotice('exportMenu.failed'));
   };
 
   const catalog = data.catalog.data;
@@ -129,11 +126,11 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           document.getElementById('main')?.focus();
         }}
       >
-        Zum Inhalt springen
+        {t('app.skip')}
       </a>
       {demo && (
         <div class="demo" role="note">
-          <strong>Demo-Modus:</strong> Alle Geräte, Benutzer und Alarme sind erfunden. <a href={import.meta.env.BASE_URL}>Demo beenden</a>
+          {i18n.rich('app.demo')} <a href={import.meta.env.BASE_URL}>{t('app.demo.leave')}</a>
         </div>
       )}
       <div class="app">
@@ -147,31 +144,31 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           )}
           {data.waitingForConsent && (
             <div class="banner" role="status">
-              Die Zustimmung wurde erteilt und wird gerade wirksam. Das kann bis zu zwei Minuten dauern.
+              {t('app.waitingForConsent')}
             </div>
           )}
           {data.throttledSeconds !== null && data.devices.loading && (
             <div class="banner" role="status">
-              Microsoft Graph begrenzt die Anfragen. Nächster Versuch in {data.throttledSeconds} Sekunden.
+              {t('app.throttled', { count: data.throttledSeconds })}
             </div>
           )}
           {all && data.companies.problem && onDashboard && (
             <details class="banner">
-              <summary>Firmenangaben eingeschränkt: {t(data.companies.problem.title)}</summary>
+              <summary>{t('app.companiesLimited', { reason: t(data.companies.problem.title) })}</summary>
               <ProblemMessage problem={data.companies.problem} handlers={handlers('company')} />
             </details>
           )}
           {data.devices.problem && onDashboard && (
-            <Card title={all ? 'Aktualisierung fehlgeschlagen' : 'Geräte'}>
+            <Card title={all ? t('app.refreshFailed') : t('field.devices')}>
               <ProblemMessage problem={data.devices.problem} handlers={handlers('core')} />
             </Card>
           )}
           {needsDevices && !all && !data.devices.problem && (
-            <Skeletons text={data.progress > 0 ? `${formatNumber(data.progress)} Geräte geladen …` : 'Geräte werden geladen …'} />
+            <Skeletons text={data.progress > 0 ? t('app.devicesLoaded', { count: data.progress }) : t('app.devicesLoading')} />
           )}
           {needsDevices && all?.length === 0 && (
-            <Card title="Geräte">
-              <Empty>In diesem Mandanten sind keine Windows-Geräte in Intune registriert.</Empty>
+            <Card title={t('field.devices')}>
+              <Empty>{t('app.noDevices')}</Empty>
             </Card>
           )}
           {all && all.length > 0 && view === 'overview' && <Overview data={data} all={all} devices={devices} filters={filters} state={state} update={update} demo={demo} onSelect={setSelected} />}
@@ -191,14 +188,14 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         <Footer>
           <span>
             {catalog
-              ? `Windows-Releasedaten: Stand ${formatDateTime(catalog.generatedAt)}${isOutdated(catalog, new Date()) ? ' (veraltet)' : ''}`
+              ? t(isOutdated(catalog, new Date()) ? 'release.dateOutdated' : 'release.date', { date: i18n.dateTime(catalog.generatedAt) })
               : data.catalog.loading
-                ? 'Windows-Releasedaten werden geladen'
-                : 'Windows-Releasedaten nicht verfügbar'}
+                ? t('release.loadingFooter')
+                : t('release.missingFooter')}
           </span>
-          {onBios && biosCatalog && <span>{`Lenovo-BIOS-Daten: Stand ${formatDateTime(biosCatalog.generatedAt)}${isOutdated(biosCatalog, new Date()) ? ' (veraltet)' : ''}`}</span>}
-          {data.skus.problem && <span>Edition nicht verfügbar</span>}
-          {data.refreshedAt && <span>Gerätedaten: {formatDateTime(data.refreshedAt)}</span>}
+          {onBios && biosCatalog && <span>{t(isOutdated(biosCatalog, new Date()) ? 'bios.catalogDateOutdated' : 'bios.catalogDate', { date: i18n.dateTime(biosCatalog.generatedAt) })}</span>}
+          {data.skus.problem && <span>{t('app.editionUnavailable')}</span>}
+          {data.refreshedAt && <span>{t('app.deviceData', { date: i18n.dateTime(data.refreshedAt) })}</span>}
         </Footer>
       </div>
       {selected && <DeviceDrawer device={selected} biosItem={isLenovo(selected) ? assessBios(selected, readings.get(selected.id), biosCatalog) : null} bios={bios} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={() => setSelected(null)} />}

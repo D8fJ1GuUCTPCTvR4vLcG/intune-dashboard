@@ -1,30 +1,29 @@
 import { FEATURE_SCOPES, type Feature } from '../auth/scopes';
+import { useI18n } from '../i18n/context';
 import { Card, DataTable, StatusPill, type HandlersFor } from './components';
 
-const PURPOSE: Record<Feature, [string, string]> = {
-  core: ['Geräte, Patchstand und Bedrohungsstatus', 'Intune-Rolle mit Leserechten, z. B. „Read Only Operator“'],
-  company: ['Firma des Hauptbenutzers', 'Leserechte auf Benutzerprofile'],
-  alerts: ['Microsoft-Sicherheitsalarme', 'Security Reader, Global Reader oder höher'],
-};
+const COLUMNS = ['permissions.permission', 'permissions.purpose', 'permissions.role', 'field.status'] as const;
 const FEATURES: Feature[] = ['core', 'company', 'alerts'];
 
 export function PermissionsView({ isGranted, handlers, onConsentAll }: { isGranted: (feature: Feature) => boolean; handlers: HandlersFor; onConsentAll: () => void }) {
+  const { t } = useI18n();
   return (
-    <Card title="Berechtigungen">
-      <p class="note">Alle Berechtigungen sind delegiert und erlauben nur das Lesen. Fehlt eine optionale Berechtigung, bleibt der Rest des Dashboards nutzbar.</p>
+    <Card title={t('view.permissions')}>
+      <p class="note">{t('permissions.about')}</p>
       <DataTable
-        label="Berechtigungen"
-        columns={['Berechtigung', 'Zweck', 'Benötigte Rolle', 'Status'].map((label) => ({ label }))}
+        label={t('view.permissions')}
+        columns={COLUMNS.map((key) => ({ label: t(key) }))}
         rows={FEATURES.map((feature) => ({
           key: feature,
           cells: [
             FEATURE_SCOPES[feature].join(', '),
-            ...PURPOSE[feature],
+            t(`permissions.${feature}.purpose`),
+            t(`permissions.${feature}.role`),
             isGranted(feature) ? (
-              <StatusPill key="status" status={{ label: 'Erteilt', tone: 'good' }} />
+              <StatusPill key="status" status={{ label: t('permissions.granted'), tone: 'good' }} />
             ) : (
               <button key="status" type="button" class="btn" onClick={handlers(feature).access}>
-                Zugriff anfordern
+                {t('action.access')}
               </button>
             ),
           ],
@@ -32,7 +31,7 @@ export function PermissionsView({ isGranted, handlers, onConsentAll }: { isGrant
       />
       <div>
         <button type="button" class="btn primary" onClick={onConsentAll}>
-          Administratorzustimmung für alle erteilen
+          {t('permissions.consentAll')}
         </button>
       </div>
     </Card>

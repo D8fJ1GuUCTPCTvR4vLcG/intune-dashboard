@@ -18,6 +18,7 @@ interface CardProps {
 }
 
 export function Card({ title, sub, id, actions, table, children }: CardProps) {
+  const { t } = useI18n();
   const heading = useId();
   const [showTable, setShowTable] = useState(false);
   return (
@@ -28,8 +29,8 @@ export function Card({ title, sub, id, actions, table, children }: CardProps) {
         <span class="spacer" />
         {actions}
         {table && (
-          <button type="button" class="toggle-table" aria-pressed={showTable} aria-label={`${title} als Tabelle anzeigen`} onClick={() => setShowTable(!showTable)}>
-            {showTable ? 'Diagramm' : 'Tabelle'}
+          <button type="button" class="toggle-table" aria-pressed={showTable} aria-label={t('card.showTable', { title })} onClick={() => setShowTable(!showTable)}>
+            {showTable ? t('card.chart') : t('card.table')}
           </button>
         )}
       </header>
@@ -117,6 +118,7 @@ export const Skeletons = ({ text }: { text: string }) => (
 
 /** Modal dialog. The browser keeps the focus inside and returns it on close. */
 export function Dialog({ kind, title, onClose, children }: { kind: 'drawer' | 'modal'; title: string; onClose: () => void; children: ComponentChildren }) {
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useLayoutEffect(() => {
@@ -128,7 +130,7 @@ export function Dialog({ kind, title, onClose, children }: { kind: 'drawer' | 'm
     <dialog ref={dialog} class={kind} aria-labelledby={heading} onClose={onClose} onClick={(event) => event.target === dialog.current && dialog.current?.close()}>
       <header>
         <h2 id={heading}>{title}</h2>
-        <button type="button" class="btn icon ghost" aria-label="Schließen" onClick={() => dialog.current?.close()}>
+        <button type="button" class="btn icon ghost" aria-label={t('action.close')} onClick={() => dialog.current?.close()}>
           <Icon name="close" />
         </button>
       </header>
@@ -175,13 +177,6 @@ export function usePopup() {
   return { open, setOpen, root, button };
 }
 
-const ACTION_LABELS: Record<ProblemAction, string> = {
-  signIn: 'Erneut anmelden',
-  consent: 'Administratorzustimmung erteilen',
-  access: 'Zugriff anfordern',
-  retry: 'Erneut versuchen',
-};
-
 export type ProblemHandlers = Record<ProblemAction, () => void>;
 export type HandlersFor = (feature: Feature) => ProblemHandlers;
 
@@ -194,11 +189,11 @@ export function ProblemMessage({ problem, handlers }: { problem: Problem; handle
       <div class="row">
         {problem.actions.map((action, index) => (
           <button key={action} type="button" class={index === 0 ? 'btn primary' : 'btn'} onClick={handlers[action]}>
-            {ACTION_LABELS[action]}
+            {t(`action.${action}`)}
           </button>
         ))}
       </div>
-      {problem.reference && <p class="note">Fehlercode: {problem.reference}</p>}
+      {problem.reference && <p class="note">{t('problem.reference', { code: problem.reference })}</p>}
     </div>
   );
 }

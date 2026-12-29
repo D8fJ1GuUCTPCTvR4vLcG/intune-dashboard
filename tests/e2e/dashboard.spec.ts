@@ -28,7 +28,7 @@ test('shows correct key figures and follows paging', async ({ page }) => {
   await expect(tile(page, 'Nicht unterstützte Version')).toHaveText('1');
   await expect(tile(page, 'Kritisches Update-Risiko')).toHaveText('0');
   await expect(page.locator('.badge.live')).toBeVisible();
-  await expect(page.locator('.nav').getByRole('link', { name: 'Sicherheit' })).toContainText('1 offene Sicherheitsalarme');
+  await expect(page.locator('.nav').getByRole('link', { name: 'Sicherheit' })).toContainText('1 offener Sicherheitsalarm');
   await expect(card(page, 'Verlauf')).toContainText('Aktuell 50 %');
   expect(problems).toEqual([]);
 });
@@ -48,11 +48,11 @@ test('tiles, bars and charts filter each other and keep their own values', async
 
   await page.getByRole('button', { name: /^Geräte gesamt/ }).click();
   await expect(rows(page)).toHaveCount(4);
-  await page.getByRole('button', { name: /^Windows 11 24H2: 1 Geräte/ }).click();
+  await page.getByRole('button', { name: /^Windows 11 24H2: 1 Gerät,/ }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^Windows 11 25H2: 3 Geräte/ })).toBeVisible();
   await page.getByRole('button', { name: 'Filter Windows-Version Windows 11 24H2 entfernen' }).click();
-  await page.getByRole('button', { name: /^Mai 2026: 1 Geräte/ }).click();
+  await page.getByRole('button', { name: /^Mai 2026: 1 Gerät,/ }).click();
   await expect(rows(page)).toContainText('TEST-2');
   await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
   await page.getByRole('button', { name: /Windows-11-Gerät hat eine nicht mehr unterstützte Version/ }).click();

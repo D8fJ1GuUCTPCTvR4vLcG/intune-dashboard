@@ -45,14 +45,15 @@ function sheet(rows: readonly Cell[][], widths: number[], table: boolean): strin
   return `${HEADER}<worksheet xmlns="${MAIN}">${view}<cols>${columns}</cols><sheetData>${body}</sheetData>${filter}</worksheet>`;
 }
 
-export function toXlsx(rows: readonly Cell[][], widths: number[], about: [string, string][]): Uint8Array {
+/** Excel allows at most 31 characters in the name of a sheet. */
+export function toXlsx(rows: readonly Cell[][], widths: number[], about: [string, string][], names: { table: string; about: string }): Uint8Array {
   const part = (name: string, type: string) => `<Override PartName="/xl/${name}.xml" ContentType="${TYPE}.${type}+xml"/>`;
   const relation = (id: number, type: string, target: string) => `<Relationship Id="rId${id}" Type="${OFFICE}/${type}" Target="${target}"/>`;
   const relations = (content: string) => `${HEADER}<Relationships xmlns="${PACKAGE}/relationships">${content}</Relationships>`;
   const files: Record<string, string> = {
     '[Content_Types].xml': `${HEADER}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${part('workbook', 'sheet.main')}${part('worksheets/sheet1', 'worksheet')}${part('worksheets/sheet2', 'worksheet')}${part('styles', 'styles')}</Types>`,
     '_rels/.rels': relations(relation(1, 'officeDocument', 'xl/workbook.xml')),
-    'xl/workbook.xml': `${HEADER}<workbook xmlns="${MAIN}" xmlns:r="${OFFICE}"><sheets><sheet name="Geräte" sheetId="1" r:id="rId1"/><sheet name="Über diesen Export" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Geräte'!$A$1:$${columnName(widths.length - 1)}$${rows.length}</definedName></definedNames></workbook>`,
+    'xl/workbook.xml': `${HEADER}<workbook xmlns="${MAIN}" xmlns:r="${OFFICE}"><sheets><sheet name="${escapeXml(names.table)}" sheetId="1" r:id="rId1"/><sheet name="${escapeXml(names.about)}" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${escapeXml(names.table.replaceAll("'", "''"))}'!$A$1:$${columnName(widths.length - 1)}$${rows.length}</definedName></definedNames></workbook>`,
     'xl/_rels/workbook.xml.rels': relations(relation(1, 'worksheet', 'worksheets/sheet1.xml') + relation(2, 'worksheet', 'worksheets/sheet2.xml') + relation(3, 'styles', 'styles.xml')),
     'xl/styles.xml': `${HEADER}<styleSheet xmlns="${MAIN}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7EEF8"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>`,
     'xl/worksheets/sheet1.xml': sheet(rows, widths, true),

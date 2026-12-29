@@ -3,9 +3,10 @@ import { kbUrl } from '../domain/export';
 import type { Loadable } from '../data/useDashboard';
 import type { Device, ReleaseCatalog } from '../domain/types';
 import { toggle, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
 import { Card, DataTable, Empty, ExternalLink } from './components';
 import type { Update } from './FilterBar';
-import { formatDate, formatNumber, formatPercent, monthLabel, orUnknown } from './labels';
+import { monthLabel, orUnknown } from './labels';
 
 const SHOWN = 15;
 
@@ -35,12 +36,15 @@ function groupByBuild(devices: Device[]): [string, number][] {
   return [...counts].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0], 'de', { numeric: true }));
 }
 
-const MoreButton = ({ all, count, onClick }: { all: boolean; count: number; onClick: () => void }) =>
-  count > SHOWN ? (
+function MoreButton({ all, count, onClick }: { all: boolean; count: number; onClick: () => void }) {
+  const { t } = useI18n();
+  if (count <= SHOWN) return null;
+  return (
     <button type="button" class="linkbtn" aria-expanded={all} onClick={onClick}>
-      {all ? 'Weniger anzeigen' : `Alle ${formatNumber(count)} anzeigen`}
+      {all ? t('action.showLess') : t('action.showAll', { number: count })}
     </button>
-  ) : null;
+  );
+}
 
 interface UpdatesViewProps {
   catalog: Loadable<ReleaseCatalog>;
@@ -52,6 +56,8 @@ interface UpdatesViewProps {
 }
 
 export function UpdatesView({ catalog, devices, buildDevices, state, update }: UpdatesViewProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [allKbs, setAllKbs] = useState(false);
   const [allBuilds, setAllBuilds] = useState(false);
   const updates = useMemo(() => groupByKb(devices), [devices]);
@@ -61,52 +67,52 @@ export function UpdatesView({ catalog, devices, buildDevices, state, update }: U
   const largest = builds[0]?.[1] ?? 1;
   return (
     <div class="grid-2">
-      <Card title="Installierte Updates (abgeleitet)" sub={`${formatNumber(updates.length)} KBs`} actions={<MoreButton all={allKbs} count={updates.length} onClick={() => setAllKbs(!allKbs)} />}>
+      <Card title={t('updates.installed')} sub={t('updates.kbCount', { count: updates.length })} actions={<MoreButton all={allKbs} count={updates.length} onClick={() => setAllKbs(!allKbs)} />}>
         <p class="note">
-          Abgeleitet aus Build und Revision. Intune liefert kein vollständiges Inventar installierter KBs.
-          {withoutKb > 0 && ` Für ${formatNumber(withoutKb)} Geräte ist keine KB ableitbar.`}
+          {t('updates.note')}
+          {withoutKb > 0 && ` ${t('updates.withoutKb', { count: withoutKb })}`}
         </p>
         {!catalog.data ? (
           <Empty>
-            {catalog.loading ? 'Releasedaten werden geladen …' : 'Die Windows-Releasedaten konnten nicht geladen werden. Patchstand, Patchmonat und KB sind deshalb nicht verfügbar.'}
+            {catalog.loading ? t('release.loading') : t('release.failedPatches')}
           </Empty>
         ) : updates.length === 0 ? (
-          <Empty>Für keines der Geräte ist eine KB ableitbar.</Empty>
+          <Empty>{t('updates.noKb')}</Empty>
         ) : (
           <DataTable
-            label="Tabelle der abgeleiteten Updates"
-            columns={[{ label: 'KB' }, { label: 'Patchmonat' }, { label: 'Veröffentlicht' }, { label: 'Builds' }, { label: 'Geräte', number: true }]}
+            label={t('updates.table')}
+            columns={[{ label: t('field.kb') }, { label: t('field.patchMonth') }, { label: t('field.released') }, { label: t('field.builds') }, { label: t('field.devices'), number: true }]}
             rows={(allKbs ? updates : updates.slice(0, SHOWN)).map((item) => ({
               key: item.kb,
               cells: [
                 <ExternalLink key="kb" href={kbUrl(item.kb)}>
                   {item.kb}
                 </ExternalLink>,
-                item.month ? monthLabel(item.month) : '–',
-                formatDate(item.date),
+                item.month ? monthLabel(i18n, item.month) : '–',
+                i18n.date(item.date),
                 [...item.builds].sort().join(', '),
-                formatNumber(item.count),
+                i18n.number(item.count),
               ],
             }))}
           />
         )}
       </Card>
       <Card
-        title="Windows-Builds"
-        sub="anklicken zum Filtern"
+        title={t('updates.builds')}
+        sub={t('hint.filter')}
         actions={<MoreButton all={allBuilds} count={builds.length} onClick={() => setAllBuilds(!allBuilds)} />}
         table={
           <DataTable
-            label="Geräte je Build"
-            columns={[{ label: 'Build' }, { label: 'Geräte', number: true }, { label: 'Anteil', number: true }]}
-            rows={builds.map(([build, count]) => ({ key: build, cells: [orUnknown(build), formatNumber(count), formatPercent(count, buildDevices.length)] }))}
+            label={t('updates.builds.label')}
+            columns={[{ label: t('field.build') }, { label: t('field.devices'), number: true }, { label: t('field.share'), number: true }]}
+            rows={builds.map(([build, count]) => ({ key: build, cells: [orUnknown(i18n, build), i18n.number(count), i18n.share(count, buildDevices.length)] }))}
           />
         }
       >
         {builds.length === 0 ? (
-          <Empty>Keine Geräte in der Auswahl.</Empty>
+          <Empty>{t('devices.noneSelected')}</Empty>
         ) : (
-          <div class="hbars" role="group" aria-label="Geräte je Build">
+          <div class="hbars" role="group" aria-label={t('updates.builds.label')}>
             {visibleBuilds.map(([build, count]) => {
               const selected = state.build.includes(build);
               return (
@@ -115,14 +121,14 @@ export function UpdatesView({ catalog, devices, buildDevices, state, update }: U
                   type="button"
                   class={`hbar${state.build.length > 0 && !selected ? ' dim' : ''}`}
                   aria-pressed={selected}
-                  aria-label={`${orUnknown(build)}: ${formatNumber(count)} Geräte`}
+                  aria-label={t('updates.build', { build: orUnknown(i18n, build), count })}
                   onClick={() => update({ build: toggle(state.build, build) })}
                 >
-                  <span class="name num">{orUnknown(build)}</span>
+                  <span class="name num">{orUnknown(i18n, build)}</span>
                   <span class="track lane">
                     <span class="bar" style={{ width: `${(count / largest) * 100}%` }} />
                   </span>
-                  <span class="pct">{formatNumber(count)}</span>
+                  <span class="pct">{i18n.number(count)}</span>
                 </button>
               );
             })}

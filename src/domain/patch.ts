@@ -45,6 +45,9 @@ export function latestPatchMonth(catalog: ReleaseCatalog, today: string): string
   return months.sort().at(-1) ?? null;
 }
 
+/** Last regular security update of Windows 10 22H2. */
+export const WINDOWS_10_END = new Date('2025-10-14');
+
 export const isOver = (end: SupportEnd, today: string): boolean => end !== null && (end === 'ended' || end < today);
 
 /** An unknown edition only counts as unsupported once no edition is supported any more. */

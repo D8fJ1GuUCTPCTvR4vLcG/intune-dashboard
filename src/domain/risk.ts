@@ -9,6 +9,8 @@ import { versionName } from './patch';
 import type { Device, UpdateRiskLevel } from './types';
 
 export const STALE_DAYS = 14;
+/** Points from which the risk is critical. */
+export const CRITICAL_FROM = 75;
 
 export interface RiskReason {
   text: MessageRef;
@@ -32,7 +34,7 @@ const COMPLIANCE: Record<string, RiskReason> = {
 };
 
 export function riskLevel(score: number): UpdateRiskLevel {
-  if (score >= 75) return 'critical';
+  if (score >= CRITICAL_FROM) return 'critical';
   if (score >= 50) return 'high';
   return score >= 25 ? 'medium' : 'low';
 }
