@@ -8,7 +8,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // More workers than processor cores only make single tests slower and unstable.
   workers: Math.max(1, Math.min(4, availableParallelism())),
-  reporter: 'line',
+  // Annotations make failures of the workflow readable without its logs.
+  reporter: process.env.CI ? [['line'], ['github']] : 'line',
   use: { baseURL: 'http://localhost:4173/windows-dashboard/', locale: 'de-DE', timezoneId: 'Europe/Berlin', trace: 'retain-on-failure' },
   projects: [
     { name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
