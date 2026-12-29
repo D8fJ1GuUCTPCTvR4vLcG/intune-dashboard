@@ -21,7 +21,7 @@ for (const { dir, clientId } of sites) {
 }
 
 for (const { dir, port } of sites) {
-  createServer(async (request, response) => {
+  const handler = async (request, response) => {
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
     const file = path.startsWith(BASE) ? normalize(path.slice(BASE.length) || 'index.html') : '';
     try {
@@ -31,5 +31,7 @@ for (const { dir, port } of sites) {
     } catch {
       response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
     }
-  }).listen(port, 'localhost');
+  };
+  // Browsers resolve "localhost" to either address and do not always fall back to the other one.
+  for (const host of ['127.0.0.1', '::1']) createServer(handler).listen(port, host);
 }
