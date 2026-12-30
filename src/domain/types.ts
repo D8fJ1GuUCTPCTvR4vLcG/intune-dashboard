@@ -73,9 +73,12 @@ export interface RawDevice {
   deviceCategoryDisplayName?: string | null;
   partnerReportedThreatState?: string | null;
   azureADDeviceId?: string | null;
+  /** Only requested for platforms other than Windows. */
+  managementAgent?: string | null;
 }
 
-export interface Device {
+/** Values that devices of all platforms have. */
+export interface BaseDevice {
   id: string;
   entraDeviceId: string;
   /** Like company, manufacturer, model, featureVersion and build, UNKNOWN if it is missing. */
@@ -89,6 +92,15 @@ export interface Device {
   serialNumber: string;
   /** company, personal or unknown. */
   ownership: string;
+  compliance: string;
+  lastSync: string | null;
+  daysSinceSync: number | null;
+  /** No sync for more than STALE_DAYS days, or never. */
+  stale: boolean;
+}
+
+/** Windows device. */
+export interface Device extends BaseDevice {
   osFamily: OsFamily;
   /** For example "24H2 (Windows 11)". */
   featureVersion: string;
@@ -109,13 +121,8 @@ export interface Device {
   /** Newest required update of the device's version. */
   latestBuild: string | null;
   latestKb: string | null;
-  compliance: string;
   threat: ThreatLevel;
   threatState: string;
-  lastSync: string | null;
-  daysSinceSync: number | null;
-  /** No sync for more than STALE_DAYS days, or never. */
-  stale: boolean;
   /** Null without release data, because the patch level is then unknown for every device. */
   updateRisk: UpdateRisk | null;
 }

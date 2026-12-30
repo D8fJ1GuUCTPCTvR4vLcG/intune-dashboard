@@ -3,7 +3,7 @@ import { resolveEdition } from './edition';
 import type { PatchEvaluator } from './patch';
 import { computeUpdateRisk, STALE_DAYS } from './risk';
 import { threatLevel } from './threat';
-import { UNKNOWN, type Device, type RawDevice } from './types';
+import { UNKNOWN, type BaseDevice, type Device, type RawDevice } from './types';
 
 /** Intune reports year 1 for devices that never synced. */
 const validDate = (value: string | null | undefined) => (value && !value.startsWith('0001') ? value : null);
@@ -24,12 +24,11 @@ function daysSince(value: string | null, now: number): number | null {
   return Number.isNaN(time) ? null : Math.max(0, Math.floor((now - time) / DAY));
 }
 
-export function toDevice(raw: RawDevice, { evaluate, releasesKnown, companies, skus, now }: DeviceContext): Device {
-  const edition = resolveEdition(skus.get(raw.id));
-  const patch = evaluate(raw.osVersion, edition);
+/** The part that does not depend on the platform. */
+export function toBaseDevice(raw: RawDevice, { companies, now }: Pick<DeviceContext, 'companies' | 'now'>): BaseDevice {
   const lastSync = validDate(raw.lastSyncDateTime);
   const daysSinceSync = daysSince(lastSync, now);
-  const device = {
+  return {
     id: raw.id,
     entraDeviceId: raw.azureADDeviceId ?? '',
     name: raw.deviceName?.trim() || UNKNOWN,
@@ -40,6 +39,18 @@ export function toDevice(raw: RawDevice, { evaluate, releasesKnown, companies, s
     model: raw.model?.trim() || UNKNOWN,
     serialNumber: raw.serialNumber?.trim() ?? '',
     ownership: raw.managedDeviceOwnerType ?? 'unknown',
+    compliance: raw.complianceState ?? 'unknown',
+    lastSync,
+    daysSinceSync,
+    stale: daysSinceSync === null || daysSinceSync > STALE_DAYS,
+  };
+}
+
+export function toDevice(raw: RawDevice, { evaluate, releasesKnown, skus, ...context }: DeviceContext): Device {
+  const edition = resolveEdition(skus.get(raw.id));
+  const patch = evaluate(raw.osVersion, edition);
+  const device = {
+    ...toBaseDevice(raw, context),
     osFamily: patch.osFamily,
     featureVersion: patch.featureVersion,
     build: patch.build,
@@ -54,12 +65,8 @@ export function toDevice(raw: RawDevice, { evaluate, releasesKnown, companies, s
     kbDate: patch.release?.date ?? null,
     latestBuild: patch.latestBuild,
     latestKb: patch.latestKb,
-    compliance: raw.complianceState ?? 'unknown',
     threat: threatLevel(raw.partnerReportedThreatState),
     threatState: raw.partnerReportedThreatState ?? 'unknown',
-    lastSync,
-    daysSinceSync,
-    stale: daysSinceSync === null || daysSinceSync > STALE_DAYS,
   };
   return { ...device, updateRisk: releasesKnown ? computeUpdateRisk(device) : null };
 }
