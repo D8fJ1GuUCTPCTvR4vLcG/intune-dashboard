@@ -6,7 +6,7 @@ on:
   pull_request:
   # Refreshes the Windows release data and the Lenovo BIOS data, which browsers cannot read from their sources.
   schedule:
-    - cron: '17 5 * * *'
+    - cron: '0 4 * * *'
   workflow_dispatch:
 
 permissions:
