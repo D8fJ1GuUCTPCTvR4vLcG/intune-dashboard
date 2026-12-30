@@ -3,18 +3,17 @@ import { authMessage, classifyAuthError } from '../auth/errors';
 import type { Feature } from '../auth/scopes';
 import type { AuthService } from '../auth/service';
 import { useAppleCatalog } from '../data/appleCatalog';
+import { useAppleHardware } from '../data/useAppleHardware';
 import { isOutdated } from '../data/releases';
 import type { DataSource } from '../data/source';
 import { useApps } from '../data/useApps';
 import { useBios } from '../data/useBios';
 import { useDashboard } from '../data/useDashboard';
 import { usePlatforms } from '../data/usePlatforms';
-import { rateDevices } from '../domain/appleRating';
 import { assessBios, isLenovo } from '../domain/bios';
 import { biosMatches, biosOptions, filterBios, sortBios } from '../domain/biosView';
 import { filterPlatform, platformOptions, sortPlatform } from '../domain/platformView';
 import { isApple, type PlatformDevice } from '../domain/platforms';
-import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
 import { filterDevices, filterKey, filterOptions, formatHash, isFiltered, APPLE_KEYS, parseHash, platformOfView, PLATFORM_KEYS, sortDevices, type AppleKey, type FilterKey, type PlatformKey, type SnapshotKey, type View } from '../domain/view';
 import { useI18n } from '../i18n/context';
@@ -98,12 +97,13 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const apps = useApps(source, onApps && !data.waitingForConsent, selection, isFiltered(state), selected && appsOpen ? selected.id : null);
   const platforms = usePlatforms(source, platform !== null && !data.waitingForConsent, data.companies);
   const onApple = isApple(platform);
+  const [selectedPlatformId, setSelectedPlatformId] = useState<string | null>(null);
   const apple = useAppleCatalog(source, onApple || catalogOpen);
   const appleCatalog = apple.data;
-  const rated = useMemo(() => (platforms.devices && appleCatalog ? rateDevices(platforms.devices, appleCatalog, localDay(new Date())) : platforms.devices), [platforms.devices, appleCatalog]);
+  const hardware = useAppleHardware(source, platforms.devices, appleCatalog, onApple ? platform : null, !platforms.list.loading && !apple.loading, selectedPlatformId);
+  const { devices: rated } = hardware;
   const platformAll = useMemo(() => (platform && rated?.filter((device) => device.platform === platform)) ?? NO_PLATFORM_DEVICES, [platform, rated]);
   const platformItems = useMemo(() => filterPlatform(platformAll, filters), [platformAll, filters]);
-  const [selectedPlatformId, setSelectedPlatformId] = useState<string | null>(null);
   // Looked up again, because the rating can arrive while the details are open.
   const selectedPlatform = useMemo(() => (selectedPlatformId === null ? null : (rated?.find(({ id }) => id === selectedPlatformId) ?? null)), [rated, selectedPlatformId]);
   const biosCatalog = bios.catalog.data;
@@ -133,13 +133,15 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const { reset: resetBios } = bios;
   const { reload: reloadPlatforms } = platforms;
   const { reload: reloadApple } = apple;
+  const { reset: resetHardware } = hardware;
   // App data stays, because Intune updates it once a day at most. The apps view has its own action.
   const refresh = useCallback(() => {
     resetBios();
     reloadPlatforms();
     reloadApple();
+    resetHardware();
     refreshDevices();
-  }, [resetBios, reloadPlatforms, reloadApple, refreshDevices]);
+  }, [resetBios, reloadPlatforms, reloadApple, resetHardware, refreshDevices]);
   const report = useCallback((error: unknown) => setNotice(authMessage(classifyAuthError(error)).text), []);
   const handlers = useCallback<HandlersFor>(
     (feature) => ({
@@ -230,7 +232,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           )}
           {onApps && <AppsView apps={apps} all={all} devices={devices} moreFilters={MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} handlers={handlers('core')} exportContext={exportContext} watchExport={watchExport} onSelect={setSelected} />}
           {platform && (
-            <PlatformView key={platform} platform={platform} data={platforms} apple={apple} all={platformAll} devices={platformItems} filters={filters} state={state} update={update} handlers={handlers} onSelect={({ id }) => setSelectedPlatformId(id)} />
+            <PlatformView key={platform} platform={platform} data={platforms} apple={apple} hardware={hardware} all={platformAll} devices={platformItems} filters={filters} state={state} update={update} handlers={handlers} onSelect={({ id }) => setSelectedPlatformId(id)} />
           )}
           {view === 'alerts' && (
             <SecurityView data={data} devices={devices} threatDevices={filterDevices(all ?? [], { ...state, threat: [] })} state={state} update={update} handlers={handlers} onSelect={setSelected} />
@@ -254,7 +256,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         </Footer>
       </div>
       {selected && <DeviceDrawer device={selected} biosItem={isLenovo(selected) ? assessBios(selected, readings.get(selected.id), biosCatalog) : null} bios={bios} apps={apps.devices} appsOpen={appsOpen} onAppsToggle={setAppsOpen} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={closeDevice} />}
-      {selectedPlatform?.platform && <PlatformDrawer platform={selectedPlatform.platform} device={selectedPlatform} apple={apple} tenantName={data.tenantName} demo={demo} onClose={() => setSelectedPlatformId(null)} />}
+      {selectedPlatform?.platform && <PlatformDrawer platform={selectedPlatform.platform} device={selectedPlatform} apple={apple} hardware={hardware} tenantName={data.tenantName} demo={demo} onClose={() => setSelectedPlatformId(null)} />}
       {catalogOpen && <CatalogDialog catalog={data.catalog} apple={apple} appleFirst={onApple} onClose={() => setCatalogOpen(false)} />}
     </>
   );

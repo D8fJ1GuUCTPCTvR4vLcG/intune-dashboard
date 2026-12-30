@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
 import type { AppleData } from '../data/appleCatalog';
+import type { AppleHardwareData } from '../data/useAppleHardware';
 import type { PlatformsData } from '../data/usePlatforms';
 import { BEHIND_LIMIT, LONG_BEHIND, VERSION_STATUSES } from '../domain/appleRating';
 import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, statusByVersion, type PlatformKpis } from '../domain/platformView';
@@ -16,7 +17,9 @@ import { SyncCell } from './DeviceTable';
 import type { Update } from './FilterBar';
 import { SegmentedBar, Tile } from './Kpis';
 import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, versionStatusOf, type Tone } from './labels';
+import { HardwareProgress } from './HardwareProgress';
 import { ListProgress } from './ListProgress';
+import { ModelDetails } from './ModelMatch';
 import { ItemTable, type ItemColumn } from './table';
 import { AppleDataBanner, behindText, latestVersionText, VersionDetails, VersionNote, VersionStatusCell } from './VersionStatus';
 
@@ -25,11 +28,13 @@ interface TilesProps {
   kpis: PlatformKpis;
   /** Whether the versions are rated: always for Apple devices, never for Android. Null while the release data is missing. */
   rated: boolean | null;
+  /** Says that the version figures can still change. */
+  provisional: string | null;
   state: ViewState;
   update: Update;
 }
 
-function Tiles({ platform, kpis, rated, state, update }: TilesProps) {
+function Tiles({ platform, kpis, rated, provisional, state, update }: TilesProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const only = (list: readonly string[], value: string) => list.length === 1 && list[0] === value;
@@ -42,16 +47,19 @@ function Tiles({ platform, kpis, rated, state, update }: TilesProps) {
     return tile(label, tone, kpis[value], pressed, { compliance: pressed ? [] : [value] });
   };
   const { assessable, status, longBehind } = kpis.versions;
-  const versionTile = (label: string, tone: Tone, count: number, pressed: boolean, patch: Partial<ViewState>, share = false) => (
-    <Tile
-      label={label}
-      tone={tone}
-      value={rated ? (share ? i18n.share(count, assessable) : i18n.number(count)) : '–'}
-      foot={!rated ? t('apple.noData') : share ? t('apple.kpi.current.foot', { number: count, count: assessable }) : t('apple.kpi.foot', { share: i18n.share(count, assessable), count: assessable })}
-      pressed={pressed}
-      onClick={() => update(patch)}
-    />
-  );
+  const versionTile = (label: string, tone: Tone, count: number, pressed: boolean, patch: Partial<ViewState>, share = false) => {
+    const basis = share ? t('apple.kpi.current.foot', { number: count, count: assessable }) : t('apple.kpi.foot', { share: i18n.share(count, assessable), count: assessable });
+    return (
+      <Tile
+        label={label}
+        tone={tone}
+        value={rated ? (share ? i18n.share(count, assessable) : i18n.number(count)) : '–'}
+        foot={!rated ? t('apple.noData') : provisional ? `${basis} · ${provisional}` : basis}
+        pressed={pressed}
+        onClick={() => update(patch)}
+      />
+    );
+  };
   const statusTile = (value: 'current' | 'outdated' | 'unsupported') => {
     const { label, tone } = versionStatusOf(i18n, value);
     const pressed = only(state.versionStatus, value);
@@ -136,6 +144,7 @@ interface PlatformViewProps {
   platform: Platform;
   data: PlatformsData;
   apple: AppleData;
+  hardware: AppleHardwareData;
   /** All loaded devices of this platform. */
   all: PlatformDevice[];
   /** Devices that match the filters. */
@@ -148,7 +157,7 @@ interface PlatformViewProps {
   onSelect: (device: PlatformDevice) => void;
 }
 
-export function PlatformView({ platform, data, apple, all, devices, filters, state, update, handlers, onSelect }: PlatformViewProps) {
+export function PlatformView({ platform, data, apple, hardware, all, devices, filters, state, update, handlers, onSelect }: PlatformViewProps) {
   const i18n = useI18n();
   const { t, compare } = i18n;
   const name = t(`view.${platform}`);
@@ -159,6 +168,7 @@ export function PlatformView({ platform, data, apple, all, devices, filters, sta
   const statuses = useMemo(() => platformKpis(filterPlatform(all, { ...filters, versionStatus: [] })).versions.status, [all, filters]);
   const parts = useMemo(() => statusByVersion(all, filters), [all, filters]);
   const rated = isApple(platform) ? apple.data !== null || null : false;
+  const provisional = rated && all.some((device) => device.hardware === undefined) ? t('hardware.provisional') : null;
   const versions = useMemo(() => platformOptions(all, filters, 'osVersion', compare), [all, filters, compare]);
   const others = useMemo(() => unassigned(data.devices ?? []), [data.devices]);
   return (
@@ -200,10 +210,15 @@ export function PlatformView({ platform, data, apple, all, devices, filters, sta
       )}
       {all.length > 0 && (
         <>
-          {isApple(platform) && <AppleDataBanner apple={apple} />}
-          <Tiles platform={name} kpis={kpis} rated={rated} state={state} update={update} />
+          {isApple(platform) && (
+            <>
+              <AppleDataBanner apple={apple} />
+              <HardwareProgress hardware={hardware} devices={all} handlers={handlers('core')} />
+            </>
+          )}
+          <Tiles platform={name} kpis={kpis} rated={rated} provisional={provisional} state={state} update={update} />
           {rated && (
-            <Card title={t('field.versionStatus')} sub={t('hint.filter')}>
+            <Card title={t('field.versionStatus')} sub={provisional ? `${provisional} · ${t('hint.filter')}` : t('hint.filter')}>
               <SegmentedBar
                 label={t('apple.status.label')}
                 segments={VERSION_STATUSES.map((key) => ({ key, status: versionStatusOf(i18n, key), count: statuses[key] }))}
@@ -222,6 +237,7 @@ export function PlatformView({ platform, data, apple, all, devices, filters, sta
             selected={state.osVersion}
             onToggle={(key) => update({ osVersion: toggle(state.osVersion, key) })}
             shown={SHOWN_VERSIONS}
+            provisional={provisional}
           />
           <PlatformTable platform={platform} apple={apple} devices={devices} state={state} update={update} onSelect={onSelect} />
         </>
@@ -234,13 +250,14 @@ interface PlatformDrawerProps {
   platform: Platform;
   device: PlatformDevice;
   apple: AppleData;
+  hardware: AppleHardwareData;
   tenantName: string | null;
   demo: boolean;
   onClose: () => void;
 }
 
 /** Details of a device. Patch level, BIOS, update risk and apps are only known for Windows. */
-export function PlatformDrawer({ platform, device, apple, tenantName, demo, onClose }: PlatformDrawerProps) {
+export function PlatformDrawer({ platform, device, apple, hardware, tenantName, demo, onClose }: PlatformDrawerProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const facts: [string, ComponentChildren][] = [
@@ -249,7 +266,7 @@ export function PlatformDrawer({ platform, device, apple, tenantName, demo, onCl
     [t('field.compliance'), <StatusPill key="compliance" status={complianceStatus(i18n, device.compliance)} />],
     [t('field.osVersion'), orUnknown(i18n, device.osVersion)],
     [t('field.lastSync'), device.lastSync ? <span class={device.stale ? 'alarm' : ''}>{`${i18n.dateTime(device.lastSync)} (${i18n.relative(device.lastSync)})`}</span> : t('value.never')],
-    [t('field.model'), orUnknown(i18n, device.model)],
+    ...(isApple(platform) ? [] : ([[t('field.model'), orUnknown(i18n, device.model)]] as [string, string][])),
     [t('field.serialNumber'), device.serialNumber || t('value.notAvailable')],
     [t('field.primaryUser'), [device.user, device.upn].filter(Boolean).join(' · ') || t('value.noPrimaryUser')],
     [t('field.company'), <>{orUnknown(i18n, device.company)} <span class="muted small">({t(`companySource.${device.companySource}`)})</span></>],
@@ -262,6 +279,7 @@ export function PlatformDrawer({ platform, device, apple, tenantName, demo, onCl
   return (
     <Dialog kind="drawer" title={orUnknown(i18n, device.name)} onClose={onClose}>
       {isApple(platform) && <VersionDetails device={device} apple={apple} />}
+      <ModelDetails device={device} hardware={hardware} />
       <h3>{t('platform.properties')}</h3>
       <Facts facts={facts} />
       {!device.serialNumber && <p class="note">{t(`platform.serial.${platform}`)}</p>}

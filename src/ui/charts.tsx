@@ -66,10 +66,12 @@ interface BarCardProps {
   onToggle: (key: string) => void;
   /** Bars that are shown before the user asks for all. */
   shown?: number;
+  /** Says that the figures can still change. */
+  provisional?: string | null;
 }
 
 /** Horizontal bars with the number of devices, which set a filter. */
-export function BarCard({ title, label, column, bars, partsLabel, statuses = [], total, selected, onToggle, shown = Infinity }: BarCardProps) {
+export function BarCard({ title, label, column, bars, partsLabel, statuses = [], total, selected, onToggle, shown = Infinity, provisional = null }: BarCardProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [all, setAll] = useState(false);
@@ -80,7 +82,7 @@ export function BarCard({ title, label, column, bars, partsLabel, statuses = [],
   return (
     <Card
       title={title}
-      sub={t('chart.barHint')}
+      sub={provisional ? `${provisional} · ${t('chart.barHint')}` : t('chart.barHint')}
       table={
         <DataTable
           label={label}

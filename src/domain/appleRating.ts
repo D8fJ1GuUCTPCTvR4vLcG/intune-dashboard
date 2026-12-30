@@ -240,6 +240,18 @@ export function rateDevices(devices: readonly PlatformDevice[], catalog: AppleCa
   return devices.map((device) => (isApple(device.platform) ? { ...device, rating: rate(device) } : device));
 }
 
+/** Why the product name did not tell the model. */
+export type Mismatch = 'pending' | 'failed' | 'missing' | 'notInData';
+
+/** Null if the product name told the model, or if there is no release data to compare it with. */
+export function mismatchOf(device: Pick<PlatformDevice, 'hardware' | 'rating'>): Mismatch | null {
+  const { hardware, rating } = device;
+  if (hardware === undefined) return 'pending';
+  if (hardware === 'failed') return 'failed';
+  if (hardware.productName === UNKNOWN) return 'missing';
+  return rating && rating.match.by !== 'productName' ? 'notInData' : null;
+}
+
 /** Version to compare the device with: the newest one for its model, or for its class if the model is unknown. */
 export const latestFor = ({ latestForModel, latestOverall }: AppleRating): AppleRelease | null => latestForModel ?? latestOverall;
 

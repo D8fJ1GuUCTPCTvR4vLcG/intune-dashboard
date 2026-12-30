@@ -21,13 +21,17 @@ export function VersionStatusCell({ device, apple }: { device: PlatformDevice; a
   const { t } = i18n;
   const { rating } = device;
   if (!rating) return <span class="muted">{t(apple.loading ? 'value.loading' : 'apple.noData')}</span>;
+  // Without the product name, the status can still change.
+  const notes = [
+    isForModelOnly(rating) && t('versionStatus.forModel'),
+    device.hardware === undefined ? t('hardware.provisional') : !rating.modelKnown && rating.status !== 'notAssessable' && t('versionStatus.unknownModel'),
+  ].filter(Boolean);
   return (
     <>
       <span class="version-status">
         <StatusPill status={versionStatusOf(i18n, rating.status)} />
       </span>
-      {isForModelOnly(rating) && <div class="sub">{t('versionStatus.forModel')}</div>}
-      {!rating.modelKnown && rating.status !== 'notAssessable' && <div class="sub">{t('versionStatus.unknownModel')}</div>}
+      {notes.length > 0 && <div class="sub">{notes.join(' · ')}</div>}
     </>
   );
 }

@@ -4,7 +4,7 @@ import type { BehindKey, VersionStatus } from '../domain/appleRating';
 import type { BiosStatus } from '../domain/bios';
 import { NO_MACHINE_TYPE } from '../domain/biosView';
 import { versionName } from '../domain/patch';
-import { MANAGED_BY } from '../domain/platforms';
+import { MANAGED_BY, productNameOf, type PlatformDevice } from '../domain/platforms';
 import { UNKNOWN, type AlertSeverity, type Device, type OsFamily, type PatchLevel, type SecurityAlert, type SupportEnd, type ThreatLevel, type UpdateRiskLevel } from '../domain/types';
 import { UNKNOWN_MONTH, type FilterKey, type SeverityKey } from '../domain/view';
 import type { I18n } from '../i18n/i18n';
@@ -68,6 +68,13 @@ export const ownershipLabel = ({ t }: I18n, value: string): string => t(value ==
 export function managedByLabel(i18n: I18n, value: string): string {
   const key = MANAGED_BY.find((item) => item === value);
   return key ? i18n.t(`managedBy.${key}`) : orUnknown(i18n, value);
+}
+
+/** Product name of an Apple device, or why there is none. */
+export function productNameText({ t }: I18n, device: Pick<PlatformDevice, 'hardware'>, loading: boolean): string {
+  const { hardware } = device;
+  if (hardware === undefined) return t(loading ? 'value.loading' : 'productName.pending');
+  return hardware === 'failed' ? t('productName.failed') : productNameOf(device) || t('productName.missing');
 }
 
 /** Titles come from Microsoft and stay as they are. Only the demo has titles of its own. */
