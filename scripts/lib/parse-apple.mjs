@@ -147,8 +147,8 @@ const NAMED = /(iOS|iPadOS|macOS)(?: [A-Z][a-z]+)* (\d+(?:\.\d+)*)/g;
 export function versionsOf({ name, availableFor }) {
   if (!/^(?:iOS|iPadOS|macOS)\b/.test(name)) return [];
   const versions = [...name.matchAll(NAMED)].map(([, system, version]) => ({ item: { iOS: 'iphone', iPadOS: 'ipad', macOS: 'mac' }[system], version }));
-  // Until version 12, iPads ran iOS.
-  const old = versions.filter(({ item, version }) => item === 'iphone' && majorOf(version) < 13 && /\biPad\b/.test(availableFor)).map(({ version }) => ({ item: 'ipad', version }));
+  // Until version 12, iPads ran iOS. Later, Apple's list names some updates "iOS" only, although they are for iPads as well.
+  const old = versions.filter(({ item }) => item === 'iphone' && !name.includes('iPadOS') && /\biPad\b/.test(availableFor)).map(({ version }) => ({ item: 'ipad', version }));
   return [...new Map([...versions, ...old].map((entry) => [`${entry.item} ${entry.version}`, entry])).values()].filter(({ item, version }) => majorOf(version) >= OLDEST[item]);
 }
 

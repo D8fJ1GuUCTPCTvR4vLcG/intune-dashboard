@@ -116,6 +116,7 @@ describe('Apple sources', () => {
     expect(read('macOS Big Sur 11.2.1, macOS Catalina 10.15.7 Supplemental Update')).toEqual(['mac 11.2.1', 'mac 10.15.7']);
     // Until version 12, iPads ran iOS.
     expect(read('iOS 12.5.7', 'iPhone 5s, iPad Air')).toEqual(['iphone 12.5.7', 'ipad 12.5.7']);
+    expect(read('iOS 13.7', 'iPhone 6s and later, iPad Air 2 and later')).toEqual(['iphone 13.7', 'ipad 13.7']);
     // Security responses are additions to a version, and other products are no systems.
     expect([...read('Rapid Security Response iOS 16.5.1 (c) & iPadOS 16.5.1 (c)'), ...read('GarageBand for macOS 10.4.8'), ...read('tvOS 26.1')]).toEqual([]);
   });
