@@ -145,6 +145,11 @@ describe('rating of Apple versions', () => {
 
   it('does not assess a device of an unknown class', () => expect(notes(iphone('', '26.1'))).toEqual(['noClass']));
 
+  it('never names a latest version below the installed one', () => {
+    // The data lists 16.7.1 for no model at all, but this device runs it.
+    expect(iphone('iPhone X', '16.7.1')).toMatchObject({ latestForModel: { version: '16.7.1' }, latestOfMajor: { version: '16.7.1' }, behind: 'none' });
+  });
+
   it('counts devices by status', () => {
     const ratings = [iphone('iPhone 13', '27.1'), iphone('iPhone 13', '18.7.1'), iphone('iPhone X', '16.7'), iphone('iPhone 13', ''), mac('MacBook Pro', '26.2'), null, undefined];
     expect(versionKpis(ratings)).toEqual({ assessable: 4, longBehind: 1, status: { unsupported: 1, outdated: 1, latestOfMajor: 1, current: 1, notAssessable: 1 } });

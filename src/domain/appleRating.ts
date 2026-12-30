@@ -127,12 +127,14 @@ export function createAppleRater(catalog: AppleCatalog, today: string): (device:
     const ids = idsOf(item, model, major);
     const modelKnown = ids.length > 0;
     const max = Math.min(...ids.map((id) => catalog.models[id]?.max ?? 0));
-    const installable = ({ version: other, devices }: AppleRelease) => majorOf(other) <= max && (devices === undefined || ids.every((id) => sets[devices]?.has(id)));
+    const listed = ({ version: other, devices }: AppleRelease) => majorOf(other) <= max && (devices === undefined || ids.every((id) => sets[devices]?.has(id)));
+    const same = releases.filter((release) => compare(release.version, version) === 0);
+    const installed = (modelKnown ? same.find(listed) : undefined) ?? latest(same);
+    // A version that is installed is evidently available for the model, even if the data does not list it.
+    const installable = (release: AppleRelease) => release === installed || listed(release);
     // Whether an unknown model can run a newer major version stays open.
     const inMajor = releases.filter((release) => majorOf(release.version) === major && (!modelKnown || installable(release)));
     const options = modelKnown ? releases.filter(installable) : inMajor;
-    const same = releases.filter((release) => compare(release.version, version) === 0);
-    const installed = (modelKnown ? same.find(installable) : undefined) ?? latest(same);
     const latestForModel = modelKnown ? latest(options) : null;
     const latestOfMajor = latest(inMajor) ?? line.latest;
     const newest = releases[0] ?? line.latest;
