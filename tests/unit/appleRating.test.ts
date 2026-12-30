@@ -9,6 +9,8 @@ const catalog = appleCatalog();
 const rate = createAppleRater(catalog, TODAY);
 const iphone = (model: string, osVersion: string, os = 'iOS') => rate({ platform: 'ios', model, os, osVersion });
 const mac = (model: string, osVersion: string) => rate({ platform: 'macos', model, os: 'macOS', osVersion });
+/** With the product name that Intune reports for the device. */
+const known = (productName: string, model: string, osVersion: string, platform: 'macos' | 'ios' = 'ios', os = 'iOS') => rate({ platform, model, os, osVersion, hardware: { productName } });
 const notes = (rating: ReturnType<typeof rate>) => [rating.reason, ...rating.notes].map(([key]) => key.replace('appleNote.', ''));
 
 describe('versionOf', () => {
@@ -153,6 +155,65 @@ describe('rating of Apple versions', () => {
   it('counts devices by status', () => {
     const ratings = [iphone('iPhone 13', '27.1'), iphone('iPhone 13', '18.7.1'), iphone('iPhone X', '16.7'), iphone('iPhone 13', ''), mac('MacBook Pro', '26.2'), null, undefined];
     expect(versionKpis(ratings)).toEqual({ assessable: 4, longBehind: 1, status: { unsupported: 1, outdated: 1, latestOfMajor: 1, current: 1, notAssessable: 1 } });
+  });
+});
+
+describe('match of the model', () => {
+  it('finds the model of a family by its product name', () => {
+    expect(mac('MacBook Pro', '26.2')).toMatchObject({ modelKnown: false, match: { by: 'none', marketingName: null, contradiction: false } });
+    const rating = known('MacBookPro18,3', 'MacBook Pro', '26.2', 'macos', 'macOS');
+    expect(rating).toMatchObject({ status: 'latestOfMajor', modelKnown: true, latestForModel: { version: '27.1' }, match: { by: 'productName', marketingName: 'MacBook Pro (14-inch, 2021)', contradiction: false } });
+    expect(notes(rating)).toEqual(['latestOfMajor']);
+  });
+
+  it('prefers the product name to an ambiguous model', () => {
+    // By its name alone, this would be the first iPad Air, which stopped at version 16.
+    expect(iphone('iPad Air', '16.7')).toMatchObject({ latestForModel: { version: '16.7' }, match: { by: 'model' } });
+    expect(known('iPad14,8', 'iPad Air', '16.7')).toMatchObject({ latestForModel: { version: '27.1' }, match: { by: 'productName', marketingName: 'iPad Air 11-inch (M2)', contradiction: false } });
+    expect(known('iPad14,8', 'iPad Air', '27.1')).toMatchObject({ status: 'current', modelKnown: true });
+  });
+
+  it('tells an iPhone from an iPad', () => {
+    expect(appleClassOf({ platform: 'ios', model: '', os: 'iOS', hardware: { productName: 'iPad15,7' } })).toBe('ipad');
+    expect(known('iPad15,7', '', '27.1')).toMatchObject({ item: 'ipad', modelKnown: true });
+    // Even if the data does not contain it.
+    expect(known('iPad99,1', '', '27.1')).toMatchObject({ item: 'ipad', modelKnown: false, status: 'current' });
+    expect(known('iPod9,1', '', '16.7')).toMatchObject({ item: null, match: { by: 'none' } });
+  });
+
+  it.each([
+    ['iPad15,7', 'iPhone 13', true],
+    ['iPhone99,1', 'iPad (A16)', true],
+    ['iPhone11,8', 'iPhone 13', true],
+    ['iPad15,7', 'iPad Air', true],
+    ['iPad15,7', 'iPad', false],
+    ['iPad15,7', 'iPad (A16)', false],
+    ['iPad15,7', 'ipad15,7', false],
+    ['iPhone14,5', 'Unheard of', false],
+    ['iPhone14,5', '', false],
+    ['iPhone99,1', 'iPhone 13', false],
+  ])('product name %s and model "%s": contradiction %s', (productName, model, contradiction) => expect(known(productName, model, '27.1').match.contradiction).toBe(contradiction));
+
+  it('uses the product name if it contradicts the model', () => {
+    expect(known('iPhone11,8', 'iPhone 13', '18.7.2')).toMatchObject({ status: 'current', latestForModel: { version: '18.7.2' }, match: { by: 'productName', marketingName: 'iPhone XR' } });
+    expect(known('Mac16,10', 'MacBook Pro', '27.1', 'macos', 'macOS').match).toMatchObject({ by: 'productName', contradiction: true });
+  });
+
+  it('falls back to the model if the product name is missing or unknown', () => {
+    expect(known('iPhone99,1', 'iPhone 13', '27.1').match).toEqual({ by: 'model', marketingName: null, contradiction: false });
+    expect(known('', 'iPhone 13', '27.1').match.by).toBe('model');
+    expect(rate({ platform: 'ios', model: 'iPhone 13', os: 'iOS', osVersion: '27.1', hardware: 'failed' })).toEqual(iphone('iPhone 13', '27.1'));
+    expect(known('iPhone99,1', 'iPhone', '27').match.by).toBe('none');
+    expect(known('', '', '27').match.by).toBe('none');
+    // A device of another class cannot be the one that Intune lists here.
+    expect(known('iPhone14,5', 'MacBook Pro', '26.2', 'macos', 'macOS')).toMatchObject({ item: 'mac', modelKnown: false });
+  });
+
+  it('knows the model of a device whose version cannot be assessed', () => {
+    expect(known('iPhone14,5', 'iPhone', '')).toMatchObject({ status: 'notAssessable', match: { by: 'productName' } });
+    expect(known('iPhone14,5', 'iPhone', '28')).toMatchObject({ status: 'notAssessable', match: { by: 'productName' } });
+    // The name of a family stays ambiguous.
+    expect(iphone('iPad Air', '28')).toMatchObject({ status: 'notAssessable', match: { by: 'none' } });
   });
 });
 

@@ -68,6 +68,9 @@ export interface AppleHardware {
 /** Undefined as long as the device was not read. */
 export type HardwareReading = AppleHardware | 'failed' | undefined;
 
+/** Product name of a device, or UNKNOWN. */
+export const productNameOf = ({ hardware }: { hardware?: HardwareReading }): string => (hardware === undefined || hardware === 'failed' ? UNKNOWN : hardware.productName);
+
 /** Device with another operating system than Windows. */
 export interface PlatformDevice extends BaseDevice {
   /** Null if no view shows the device. */
@@ -80,6 +83,8 @@ export interface PlatformDevice extends BaseDevice {
   managedBy: string;
   /** As sent by Graph, or UNKNOWN. */
   osVersion: string;
+  /** Only for Apple devices, and only once it was read. */
+  hardware?: HardwareReading;
   /** Only for Apple devices, and only once the release data is loaded. */
   rating?: AppleRating;
 }
