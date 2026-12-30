@@ -189,7 +189,7 @@ The KB number is **derived** from build and revision. Intune offers no complete 
 
 The view shows the current state only. It is not part of the update risk, the key figures, the alerts or the trend.
 
-**Installed version.** Intune returns `systemManagementBIOSVersion` only when a single device is read, so the app sends one `GET` request per Lenovo device. This happens only while the view is open, or for one device when its details are opened. At most ten requests run at the same time, far below the [Intune limit](https://learn.microsoft.com/graph/throttling-limits#intune-service-limits) of 2,000 requests in 20 seconds. If Graph throttles, all requests pause. Leaving the view cancels them, and returning continues with the missing devices. Results stay in memory until **Refresh** or the end of the session and are never stored. With 200 ms per answer, 2,000 devices take about 41 seconds.
+**Installed version.** Intune returns `systemManagementBIOSVersion` only when a single device is read, so the app sends one `GET` request per Lenovo device. This happens only while the view is open, or for one device when its details are opened. At most ten requests run at the same time. If Graph throttles, all requests to Intune pause and throttled devices are read again, see [Throttling](#throttling). Leaving the view cancels the requests, and returning continues with the missing devices. Results stay in memory until **Refresh** or the end of the session and are never stored. With 200 ms per answer, 2,000 devices take about 41 seconds.
 
 Devices count as Lenovo clients if their manufacturer is "Lenovo" in any spelling and the model does not contain "ThinkSystem".
 
@@ -232,7 +232,7 @@ The view shows the current state only, without history. It is not part of the up
 
 **Two data bases.** The view always states which one is active, and so does every row of an export.
 
-| | Entire tenant (default) | Selected devices only |
+| | Entire tenant (default without device filters) | Selected devices only |
 |---|---|---|
 | Source | One list with an entry per app version, counted by Intune | The apps of each selected device, counted by this app |
 | Device filters such as the company | Have no effect | Choose the devices |
@@ -241,7 +241,13 @@ The view shows the current state only, without history. It is not part of the up
 
 The evaluation of selected devices starts only with a click on a button that names the number of devices. Until all of them have been read, the figures are marked as preliminary. Devices whose request failed and devices that reported no apps are listed separately. If the selection changes, known devices are reused, and further devices are read only after another click. The data basis is not part of a shared link, so opening a link never starts an evaluation.
 
-**Loading.** The list is read when the view is opened, the devices of a version when it is selected, and the apps of a device when the section in its details is opened. Ten requests at most run at the same time, throttling pauses all of them, and leaving the view cancels them. All results stay in memory until **Refresh** or the end of the session. They are never written to IndexedDB, `localStorage` or logs. The URL only contains the filters and the search text of the user.
+**Loading.** The list is read when the view is opened, the devices of a version when it is selected, and the apps of a device when the section in its details is opened.
+
+- If device filters such as the company are active, the list of the entire tenant is not loaded on its own. The view offers to evaluate the selected devices or to load the entire tenant.
+- Loaded entries are shown at once. Until the list is complete, the figures, the table and every row of an export are marked as preliminary.
+- Every received page is kept. After a cancellation, a failure or a visit to another view, loading continues with the missing page. If the link to that page has expired, the list is read from the beginning once, without duplicates.
+- **Refresh** in the header does not affect app data, because Intune updates it once a day at most. The view shows when the data was loaded and has its own action **Reload apps**. The old list stays visible until the new one is complete.
+- All results stay in memory until the end of the session. They are never written to IndexedDB, `localStorage` or logs. The URL only contains the filters and the search text of the user.
 
 **Calculation** ([`src/domain/apps.ts`](src/domain/apps.ts)):
 
@@ -260,7 +266,7 @@ The evaluation of selected devices starts only with a click on a button that nam
 - Excel can read a version such as `1.10` in a CSV file as a number or a date. The Excel export keeps it as text.
 - Microsoft plans to replace Discovered apps with the [enhanced app inventory](https://learn.microsoft.com/intune/app-management/deployment/enhanced-app-inventory), which is collected several times a day. On 2026-12-29, Graph had no documented way to read it, so it is only a possible later source.
 
-**Measured** on 2026-12-29 in Chrome with synthetic answers after 40 ms and 50 entries per page:
+**Simulated** on 2026-12-29 in Chrome with synthetic answers after 40 ms and 50 entries per page:
 
 | Case | Requests | Time | JavaScript memory | Longest block |
 |---|---|---|---|---|
@@ -268,6 +274,34 @@ The evaluation of selected devices starts only with a click on a button that nam
 | Evaluation of 2,000 devices with 150 apps each | 6,000 | 31 s | 19 MB | 55 ms |
 
 Searching, sorting and filtering take less than 60 ms in both cases. The real time depends on the response time and the page size of Graph.
+
+### Throttling
+
+**Documented limits.** For [Intune devices](https://learn.microsoft.com/graph/throttling-limits#intune-devices-service-limits), which include `detectedApp` and `managedDevice`, Microsoft states 2,000 requests in 20 seconds per app and tenant, and 4,000 per tenant for all apps (checked on 2026-12-30). Most other Intune resources have half of that. In a real tenant, Graph nevertheless answered the list of detected apps with `429 TooManyRequests` after about 4,950 entries, which is about 99 requests at 50 entries per page. A stricter limit for this list is not documented, so the app does not rely on a number.
+
+**Behaviour** ([`src/graph/throttle.ts`](src/graph/throttle.ts), [`src/graph/paged.ts`](src/graph/paged.ts)):
+
+- All requests to Intune share one state: devices, editions, BIOS versions, the list of apps, the devices of a version and the apps of a device. If one of them is throttled, all of them wait. Entra ID and the security alerts are not affected.
+- The wait follows `Retry-After`. Graph allows browsers to read this header (`Access-Control-Expose-Headers`, checked on 2026-12-30). If it is missing, the app waits 2, 4, 8, 16, 32 and then 60 seconds, each reduced by up to a quarter at random.
+- Before the first throttled request, the pace is not limited. After it, the app sends half as many requests per second as before, and 10 % more after every 20 successful ones. It keeps this pace until the page is reloaded.
+- App data and BIOS versions give up only after ten minutes without any answer. Everything else, and every other kind of error, is limited to five attempts.
+- Pages are always requested one after the other. The app uses neither parallel page requests nor `$batch`.
+
+**Simulated** on 2026-12-30 with 20,000 app versions, 50 per page. The first two rows were measured in Chrome with answers after 40 ms, the last one with a simulated clock and answers after 200 ms:
+
+| Limit of the service, without `Retry-After` | Requests | Of these, throttled | Time | JavaScript memory |
+|---|---|---|---|---|
+| None | 400 | 0 | 22 s | 14 MB (4 MB before) |
+| 200 requests in 20 seconds | 403 | 3 | 40 s | 14 MB (4 MB before) |
+| 100 requests in 60 seconds | 413 | 13 | 4.5 min | – |
+
+**Not measured yet in a real tenant:** the real limit, whether a throttled answer contains `Retry-After`, and whether the list accepts `$top` or a filter for Windows. The reference documents no parameters, so the app uses none. To measure:
+
+1. Run `npm run dev`, open <http://localhost:5173/windows-dashboard/> and sign in.
+2. Open <http://localhost:5173/windows-dashboard/?measure=full> in the same tab and open the console of the browser. `?measure=1` only compares the first pages.
+3. Wait for `measure done`. The lines contain counts, times and header values, but no names, IDs or tokens. `missing` is the number of Windows entries that a variant loses compared with the plain list.
+
+The measurement is part of the development server only, not of the deployed site.
 
 ### Update risk
 
@@ -317,11 +351,12 @@ Not adopted because they need a server, more permissions or several tenants: bac
 ```
 scripts/      build version, generators for release and BIOS data, CSP
 src/auth/     MSAL redirect flow, admin consent, scopes, error classification
-src/graph/    GET-only client (paging, 429, retries, cancellation), endpoints, beta calls
+src/graph/    GET-only client (retries, cancellation), shared throttling, resumable lists, endpoints, beta calls
 src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, app versions, key figures, alerts, view state, search, export
 src/i18n/     language detection, dictionaries, number and date formats
 src/data/     data source interface, dashboard state, IndexedDB history
 src/demo/     synthetic data source
+src/dev/      measurement for the development server, not part of the build
 src/ui/       Preact components
 tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 ```
@@ -350,7 +385,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
 - **Languages:** the end-to-end tests open every view, dialog and error state with a German, an English and an unsupported browser language and search all visible texts and labels for the other language. Unit tests compare the dictionaries and find texts that are written directly in the code.
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45). The administrator also confirmed that the live site works in English with a real account (version 2026.12.29.60).
-- **Installed apps:** tested with synthetic data only. A comparison with Discovered apps in the Intune admin center is still open.
+- **Installed apps:** tested with synthetic data only, including the loading behavior since version 2026.12.30.77. A comparison with Discovered apps in the Intune admin center is still open.
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations
