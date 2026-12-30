@@ -154,6 +154,19 @@ export const appsReply: Responder = (url) =>
   url.searchParams.has('$skiptoken')
     ? { body: { value: APPS.slice(4) } }
     : { body: { value: APPS.slice(0, 4), '@odata.nextLink': `${url.origin}${url.pathname}?$skiptoken=2` } };
+/** A long list with 50 invented entries per page, like Intune answers. Pages count from 1. */
+export function appPages(count: number, size = 50) {
+  const numberOf = (url: URL) => Number(url.searchParams.get('$skiptoken') ?? 1);
+  const reply: Responder = (url) => {
+    const index = numberOf(url);
+    const value = Array.from({ length: size }, (_, position) => {
+      const id = (index - 1) * size + position;
+      return entry(`long-${id}`, `Test App ${Math.floor(id / 5)}`, `1.${id % 5}`, `Publisher ${id % 7}`, 1 + (id % 9));
+    });
+    return { body: { value, ...(index < count ? { '@odata.nextLink': `${url.origin}${url.pathname}?$skiptoken=${index + 1}` } : {}) } };
+  };
+  return { numberOf, reply };
+}
 export const appDevicesReply: Responder = (url) => {
   const id = url.pathname.split('/').at(-2) ?? '';
   return { body: { value: Object.keys(INSTALLED).filter((name) => INSTALLED[name]?.includes(id)).map((name) => ({ id: name, deviceName: name.replace('device', 'TEST') })) } };
