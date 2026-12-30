@@ -43,8 +43,8 @@ it('contains no German words in the English dictionary', () => {
 describe('source code', () => {
   /** Product names, queries, link attributes, messages for developers and the word that links of older versions contain. */
   const ALLOWED = new Set(['Windows Dashboard', '(Intune)', 'Windows', "operatingSystem eq 'Windows'", 'createdDateTime ge', 'id in (', 'noopener noreferrer', 'BIOS data: HTTP', 'Release data: HTTP', 'Unbekannt']);
-  /** The dictionaries themselves, names in the demo that stand for data from an API, and the XML of workbooks. */
-  const IGNORED_FILES = /[\\/]i18n[\\/]|[\\/]demo[\\/]|xlsx\.ts$/;
+  /** The dictionaries themselves, names in the demo that stand for data from an API, tools for developers, and the XML of workbooks. */
+  const IGNORED_FILES = /[\\/]i18n[\\/]|[\\/]demo[\\/]|[\\/]dev[\\/]|xlsx\.ts$/;
   const ATTRIBUTES = new Set(['title', 'aria-label', 'aria-valuetext', 'placeholder', 'alt', 'label', 'sub', 'foot', 'picker']);
   const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name)).map((name) => `src/${name}`);
   const parse = (file: string) => ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);

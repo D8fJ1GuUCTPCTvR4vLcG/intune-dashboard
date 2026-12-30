@@ -36,6 +36,11 @@ async function start(): Promise<State> {
     if (!service.account || error || (consent && consent !== 'granted' && features.includes('core'))) {
       return { step: 'signedOut', auth: service, error, consent };
     }
+    if (import.meta.env.DEV && params.has('measure')) {
+      const { measure } = await import('../dev/measure');
+      void measure((forceRefresh) => service.getToken('core', forceRefresh), params.get('measure') === 'full');
+      return { step: 'loading' };
+    }
     return {
       step: 'ready',
       auth: service,
