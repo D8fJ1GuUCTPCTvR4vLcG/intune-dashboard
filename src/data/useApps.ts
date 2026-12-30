@@ -1,23 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createAppPool, type InstalledApp, type RawApp } from '../domain/apps';
 import type { RawDevice } from '../domain/types';
-import { toProblem, type Problem } from './problems';
-import type { AppList, DataSource, LoadContext } from './source';
+import type { DataSource, LoadContext, ResumableList } from './source';
 import { useDeviceQueue, type DeviceQueue } from './useDeviceQueue';
+import { usePagedList, type PagedList } from './usePagedList';
 
 export type VersionDevice = Pick<RawDevice, 'id' | 'deviceName'>;
 
 /** Whether the figures cover the whole tenant or only the evaluated devices of the selection. */
 export type AppsMode = 'tenant' | 'selection';
-
-/** "Discovered apps" of the whole tenant as they are shown. */
-export interface TenantList {
-  entries: RawApp[] | null;
-  /** False while entries are missing, so that all figures are preliminary. */
-  complete: boolean;
-  /** When the list was completed. */
-  loadedAt: Date | null;
-}
 
 export interface AppsData {
   mode: AppsMode;
@@ -30,21 +21,10 @@ export interface AppsData {
   evaluating: boolean;
   /** When the evaluation of devices started. */
   evaluatedAt: Date | null;
-  /** A complete list stays until a new one is complete. */
-  tenant: TenantList;
-  /** Whether the tenant-wide list is being read. */
-  loading: boolean;
+  /** "Discovered apps" of the whole tenant. */
+  tenant: PagedList<RawApp>;
   /** Device filters are active, so the user decides whether to load the whole tenant. */
   choosing: boolean;
-  /** Why loading the tenant-wide list stopped. */
-  problem: Problem | null;
-  /** Number of entries received so far. */
-  received: number;
-  /** Time in milliseconds until which Graph wants no request. */
-  throttledUntil: number | null;
-  /** The user stopped loading. */
-  cancelled: boolean;
-  cancel: () => void;
   /** Starts loading the tenant-wide list or continues with the missing pages. */
   load: () => void;
   /** Devices of an app version that consists of the given entries. */
@@ -55,13 +35,10 @@ export interface AppsData {
   reload: () => void;
 }
 
-const NOTHING: TenantList = { entries: null, complete: false, loadedAt: null };
 const NO_DEVICES: ReadonlySet<string> = new Set();
-/** Grouping thousands of entries takes time, so not every page is shown on its own. */
-const SHOW_MS = 1000;
 
 /** Returns the same list for the same ID, so that it continues where it stopped. */
-function listOf<T>(lists: Map<string, AppList<T>>, id: string, create: (id: string) => AppList<T>): AppList<T> {
+function listOf<T>(lists: Map<string, ResumableList<T>>, id: string, create: (id: string) => ResumableList<T>): ResumableList<T> {
   const list = lists.get(id) ?? create(id);
   lists.set(id, list);
   return list;
@@ -77,16 +54,9 @@ export function useApps(source: DataSource, active: boolean, selection: readonly
   // A larger selection must not start more requests than the user agreed to.
   const [approved, setApproved] = useState(NO_DEVICES);
   const [evaluatedAt, setEvaluatedAt] = useState<Date | null>(null);
-  const [tenant, setTenant] = useState(NOTHING);
   const [requested, setRequested] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const [cancelled, setCancelled] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const [received, setReceived] = useState(0);
-  const [throttledUntil, setThrottled] = useState<number | null>(null);
-  const tenantList = useRef<AppList<RawApp> | null>(null);
-  const versionLists = useRef(new Map<string, AppList<VersionDevice>>());
-  const deviceLists = useRef(new Map<string, AppList<RawApp>>());
+  const versionLists = useRef(new Map<string, ResumableList<VersionDevice>>());
+  const deviceLists = useRef(new Map<string, ResumableList<RawApp>>());
   const pool = useRef(createAppPool());
   const read = useCallback(
     async (deviceId: string, context: LoadContext) => {
@@ -102,47 +72,12 @@ export function useApps(source: DataSource, active: boolean, selection: readonly
   const evaluating = mode === 'selection' && devicesProblem === null && wanted.some((id) => !results.has(id));
 
   const choosing = filtered && !requested;
-  const loading = active && mode === 'tenant' && !choosing && !finished && !cancelled && problem === null;
+  const tenant = usePagedList(source.detectedApps, active && mode === 'tenant' && !choosing);
+  const { loading, load: loadTenant, reload: reloadTenant } = tenant;
   useEffect(() => {
-    if (!loading) return undefined;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const list = (tenantList.current ??= source.detectedApps());
     // A filter that is set later does not stop loading.
-    setRequested(true);
-    let shownAt = 0;
-    const show = () => {
-      shownAt = Date.now();
-      const entries = list.count > 0 ? list.items : null;
-      setTenant((shown) => (shown.complete ? shown : { ...NOTHING, entries }));
-    };
-    const onThrottle = (seconds: number) => {
-      if (signal.aborted) return;
-      setThrottled(Date.now() + seconds * 1000);
-      show();
-    };
-    const onPage = () => {
-      if (signal.aborted) return;
-      setThrottled(null);
-      setReceived(list.count);
-      if (Date.now() - shownAt >= SHOW_MS) show();
-    };
-    list.load({ signal, onThrottle }, onPage).then(
-      (entries) => {
-        if (signal.aborted) return;
-        setTenant({ entries, complete: true, loadedAt: new Date() });
-        setFinished(true);
-      },
-      (error: unknown) => {
-        if (!signal.aborted) setProblem(toProblem(error, 'core'));
-      },
-    );
-    return () => {
-      controller.abort();
-      setThrottled(null);
-      show();
-    };
-  }, [source, loading]);
+    if (loading) setRequested(true);
+  }, [loading]);
 
   const readDevices = useCallback<AppsData['readDevices']>(
     async (entryIds, context) => {
@@ -155,12 +90,10 @@ export function useApps(source: DataSource, active: boolean, selection: readonly
     [source],
   );
 
-  const cancel = useCallback(() => setCancelled(true), []);
   const load = useCallback(() => {
     setRequested(true);
-    setCancelled(false);
-    setProblem(null);
-  }, []);
+    loadTenant();
+  }, [loadTenant]);
   const showTenant = useCallback(() => {
     setMode('tenant');
     setRequested(true);
@@ -180,12 +113,10 @@ export function useApps(source: DataSource, active: boolean, selection: readonly
       resetDevices();
       return;
     }
-    tenantList.current = null;
     versionLists.current.clear();
-    setReceived(0);
-    setFinished(false);
-    load();
-  }, [mode, load, resetDevices]);
+    setRequested(true);
+    reloadTenant();
+  }, [mode, reloadTenant, resetDevices]);
 
-  return { mode, showTenant, evaluate, stop, evaluating, evaluatedAt, tenant, loading, choosing, problem, received, throttledUntil, cancelled, cancel, load, readDevices, devices, reload };
+  return { mode, showTenant, evaluate, stop, evaluating, evaluatedAt, tenant, choosing, load, readDevices, devices, reload };
 }

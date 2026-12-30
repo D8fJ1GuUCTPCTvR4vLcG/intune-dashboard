@@ -1,5 +1,5 @@
 // Synthetic app inventory for the demo mode. Vendors, apps and versions are invented.
-import type { AppList, DataSource } from '../data/source';
+import type { ResumableList, DataSource } from '../data/source';
 import type { RawApp } from '../domain/apps';
 import { GraphError, sleep } from '../graph/client';
 import { random } from './random';
@@ -89,7 +89,7 @@ export function createDemoApps(devices: readonly { id: string; deviceName?: stri
 
   const calls = new Map<string, number>();
   /** Answers in one piece. */
-  const list = <T,>(read: (signal: AbortSignal) => Promise<T[]>): AppList<T> => {
+  const list = <T,>(read: (signal: AbortSignal) => Promise<T[]>): ResumableList<T> => {
     let items: T[] = [];
     return {
       get count() {

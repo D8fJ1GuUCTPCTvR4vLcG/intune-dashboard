@@ -21,8 +21,8 @@ export interface LoadContext {
   patience?: number;
 }
 
-/** Keeps the received pages, so that loading can stop and continue. */
-export type AppList<T> = PagedLoad<T, LoadContext>;
+/** A list that keeps the received pages, so that loading can stop and continue. */
+export type ResumableList<T> = PagedLoad<T, LoadContext>;
 
 /** Everything the dashboard reads. Implemented by Microsoft Graph and by the demo data. */
 export interface DataSource {
@@ -41,11 +41,11 @@ export interface DataSource {
   /** Installed BIOS version of one device, or null if Intune does not know it. */
   biosVersion: (deviceId: string, context: LoadContext) => Promise<string | null>;
   /** Apps of the whole tenant, one entry per version. Like all app data only loaded when needed. */
-  detectedApps: () => AppList<RawApp>;
+  detectedApps: () => ResumableList<RawApp>;
   /** Devices of one entry. */
-  appDevices: (entryId: string) => AppList<Pick<RawDevice, 'id' | 'deviceName'>>;
+  appDevices: (entryId: string) => ResumableList<Pick<RawDevice, 'id' | 'deviceName'>>;
   /** Apps of one device. */
-  deviceApps: (deviceId: string) => AppList<RawApp>;
+  deviceApps: (deviceId: string) => ResumableList<RawApp>;
   history: {
     load: () => Promise<Snapshot[]>;
     save: (snapshot: Snapshot) => Promise<void>;
@@ -61,7 +61,7 @@ export function createGraphSource(auth: AuthService, tenantId: string): DataSour
   // Intune throttles all requests of the app together. The other services of Graph have limits of their own.
   const throttle = createThrottle();
   const intune = (context: LoadContext): GraphOptions => ({ ...options('core', context), throttle });
-  const patient = <T>(list: PagedLoad<T>): AppList<T> => ({
+  const patient = <T>(list: PagedLoad<T>): ResumableList<T> => ({
     get count() {
       return list.count;
     },

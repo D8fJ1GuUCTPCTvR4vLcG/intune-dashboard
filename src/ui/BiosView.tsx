@@ -3,16 +3,17 @@ import { isOutdated } from '../data/releases';
 import type { BiosData } from '../data/useBios';
 import { ageInDays, BIOS_STATUSES, biosByModel, biosKpis, biosName, NOT_ASSESSABLE, recentReleases, type BiosKpis, type DeviceBios } from '../domain/bios';
 import { filterBios, severityOf, sortBios } from '../domain/biosView';
-import { parseSearch } from '../domain/search';
+import { parseSearch, type SearchField } from '../domain/search';
 import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
-import { noDrillDown, paginate, toggle, type BiosSortKey, type ViewState } from '../domain/view';
+import { noDrillDown, toggle, type BiosSortKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { Card, DataTable, Empty, Highlight, ProblemMessage, StatusPill, Throttled, type ProblemHandlers } from './components';
+import { SyncCell, UserCell } from './DeviceTable';
 import type { Update } from './FilterBar';
 import { SegmentedBar, Tile } from './Kpis';
 import { biosSeverityStatus, biosStatusOf, orUnknown } from './labels';
-import { Pager, SortHeader, type SortColumn } from './table';
+import { ItemTable, type ItemColumn } from './table';
 
 /** Explains why the installed and the latest version can lag behind. */
 export function BiosNote() {
@@ -165,103 +166,52 @@ function RecentCard({ items, today }: { items: DeviceBios[]; today: string }) {
   );
 }
 
-const COLUMNS: SortColumn<BiosSortKey>[] = [
-  { key: 'name', label: 'field.device' },
-  { key: 'company', label: 'field.company' },
-  { key: 'user', label: 'field.user' },
-  { key: 'model', label: 'field.model' },
-  { key: 'machine', label: 'field.machineType' },
-  { key: 'serial', label: 'field.serialNumber' },
-  { key: 'installed', label: 'field.installedBios' },
-  { key: 'latest', label: 'field.latestBios' },
-  { key: 'released', label: 'field.released', descendingFirst: true },
-  { key: 'severity', label: 'field.severity' },
-  { key: 'bios', label: 'field.biosStatus' },
-  { key: 'sync', label: 'field.lastSync', descendingFirst: true },
-];
-
 function BiosTable({ items, state, update, today, onSelect }: { items: DeviceBios[]; state: ViewState; update: Update; today: string; onSelect: (device: Device) => void }) {
   const i18n = useI18n();
   const { t, compare } = i18n;
   const { sort, descending } = state;
   const sorted = useMemo(() => sortBios(items, { sort, descending }, compare), [items, sort, descending, compare]);
-  const page = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseSearch(state.q), [state.q]);
+  const mark = (text: string, field: SearchField) => <Highlight text={text} terms={terms} field={field} />;
+  const columns: ItemColumn<DeviceBios, BiosSortKey>[] = [
+    { key: 'name', label: 'field.device', cell: ({ device }) => mark(orUnknown(i18n, device.name), 'name') },
+    { key: 'company', label: 'field.company', cell: ({ device }) => mark(orUnknown(i18n, device.company), 'company') },
+    { key: 'user', label: 'field.user', cell: ({ device }) => <UserCell device={device} terms={terms} /> },
+    {
+      key: 'model',
+      label: 'field.model',
+      cell: ({ device, modelName }) => (
+        <>
+          {modelName}
+          <div class={modelName ? 'sub' : ''}>{mark(orUnknown(i18n, device.model), 'model')}</div>
+        </>
+      ),
+    },
+    { key: 'machine', label: 'field.machineType', cell: ({ machineType }) => machineType ?? '–' },
+    { key: 'serial', label: 'field.serialNumber', cell: ({ device }) => (device.serialNumber ? mark(device.serialNumber, 'serial') : '–') },
+    { key: 'installed', label: 'field.installedBios', cell: ({ installed }) => installed ?? '–' },
+    { key: 'latest', label: 'field.latestBios', cell: ({ latest }) => (latest ? biosName(latest) : '–') },
+    {
+      key: 'released',
+      label: 'field.released',
+      descendingFirst: true,
+      cell: ({ latest }) => (
+        <>
+          {i18n.date(latest?.date ?? null)}
+          {latest?.date && <div class="sub">{i18n.daysAgo(ageInDays(latest.date, today))}</div>}
+        </>
+      ),
+    },
+    { key: 'severity', label: 'field.severity', cell: (item) => <SeverityPill item={item} /> },
+    { key: 'bios', label: 'field.biosStatus', cell: (item) => <BiosStatusPill item={item} />, title: ({ note }) => (note ? i18n.text(note) : undefined) },
+    { key: 'sync', label: 'field.lastSync', descendingFirst: true, cell: ({ device }) => <SyncCell device={device} /> },
+  ];
   return (
     <Card title={t('bios.kpi.devices')} sub={<span role="status">{t('devices.hits', { count: items.length })}</span>} id="devices">
       {items.length === 0 ? (
         <Empty>{t('devices.noMatch')}</Empty>
       ) : (
-        <>
-          <div class="table-wrap" tabIndex={0} role="region" aria-label={t('bios.table')}>
-            <table class="devices compact">
-              <thead>
-                <tr>
-                  {COLUMNS.map((column) => (
-                    <SortHeader key={column.key} column={column} state={state} update={update} />
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {page.items.map((item) => {
-                  const { device, latest } = item;
-                  return (
-                    <tr key={device.id} onClick={() => !window.getSelection()?.toString() && onSelect(device)}>
-                      <th scope="row">
-                        <button
-                          type="button"
-                          class="device-name"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onSelect(device);
-                          }}
-                        >
-                          <Highlight text={orUnknown(i18n, device.name)} terms={terms} field="name" />
-                        </button>
-                      </th>
-                      <td>
-                        <Highlight text={orUnknown(i18n, device.company)} terms={terms} field="company" />
-                      </td>
-                      <td>
-                        {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">{t('value.noPrimaryUser')}</span>}
-                        {device.user && device.upn && (
-                          <div class="sub">
-                            <Highlight text={device.upn} terms={terms} field="user" />
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {item.modelName}
-                        <div class={item.modelName ? 'sub' : ''}>
-                          <Highlight text={orUnknown(i18n, device.model)} terms={terms} field="model" />
-                        </div>
-                      </td>
-                      <td>{item.machineType ?? '–'}</td>
-                      <td>{device.serialNumber ? <Highlight text={device.serialNumber} terms={terms} field="serial" /> : '–'}</td>
-                      <td>{item.installed ?? '–'}</td>
-                      <td>{latest ? biosName(latest) : '–'}</td>
-                      <td>
-                        {i18n.date(latest?.date ?? null)}
-                        {latest?.date && <div class="sub">{i18n.daysAgo(ageInDays(latest.date, today))}</div>}
-                      </td>
-                      <td>
-                        <SeverityPill item={item} />
-                      </td>
-                      <td title={item.note ? i18n.text(item.note) : undefined}>
-                        <BiosStatusPill item={item} />
-                      </td>
-                      <td>
-                        <span class={device.stale ? 'alarm' : ''}>{i18n.relative(device.lastSync)}</span>
-                        <div class="sub">{i18n.dateTime(device.lastSync)}</div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <Pager total={items.length} page={page.page} pages={page.pages} size={state.size} update={update} />
-        </>
+        <ItemTable items={sorted} columns={columns} keyOf={({ device }) => device.id} label={t('bios.table')} compact state={state} update={update} onSelect={({ device }) => onSelect(device)} />
       )}
       <BiosNote />
     </Card>

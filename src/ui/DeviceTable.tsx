@@ -1,25 +1,38 @@
-import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { parseSearch } from '../domain/search';
+import { parseSearch, type SearchField, type SearchTerm } from '../domain/search';
 import type { Device } from '../domain/types';
-import { paginate, sortDevices, type SortKey, type ViewState } from '../domain/view';
+import { sortDevices, type SortKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
 import { Card, Empty, Highlight, StatusPill } from './components';
 import type { Update } from './FilterBar';
-import { Pager, SortHeader, type SortColumn } from './table';
+import { ItemTable, type ItemColumn } from './table';
 import { complianceStatus, fullBuild, hardwareLabel, orUnknown, patchStatus, UPDATE_RISK_TONES, versionLabelOf } from './labels';
 
-const COLUMNS: SortColumn<SortKey>[] = [
-  { key: 'name', label: 'field.device' },
-  { key: 'company', label: 'field.company' },
-  { key: 'user', label: 'field.user' },
-  { key: 'build', label: 'field.windowsAndBuild', descendingFirst: true },
-  { key: 'months', label: 'field.patchLevel', descendingFirst: true },
-  { key: 'sync', label: 'field.lastSync', descendingFirst: true },
-  { key: 'compliance', label: 'field.compliance' },
-  { key: 'risk', label: 'field.updateRisk', descendingFirst: true },
-];
+/** Name of the primary user with the UPN below. */
+export function UserCell({ device, terms }: { device: Pick<Device, 'user' | 'upn'>; terms: SearchTerm[] }) {
+  const { t } = useI18n();
+  return (
+    <>
+      {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">{t('value.noPrimaryUser')}</span>}
+      {device.user && device.upn && (
+        <div class="sub">
+          <Highlight text={device.upn} terms={terms} field="user" />
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SyncCell({ device }: { device: Pick<Device, 'lastSync' | 'stale'> }) {
+  const i18n = useI18n();
+  return (
+    <>
+      <span class={device.stale ? 'alarm' : ''}>{i18n.relative(device.lastSync)}</span>
+      <div class="sub">{i18n.dateTime(device.lastSync)}</div>
+    </>
+  );
+}
 
 export function RiskMeter({ device }: { device: Device }) {
   const { t } = useI18n();
@@ -52,88 +65,71 @@ export function DeviceTable({ devices, state, update, onSelect }: DeviceTablePro
   const { t, compare } = i18n;
   const { sort, descending } = state;
   const sorted = useMemo(() => sortDevices(devices, { sort, descending }, compare), [devices, sort, descending, compare]);
-  const { items, page, pages } = paginate(sorted, state.page, state.size);
   const terms = useMemo(() => parseSearch(state.q), [state.q]);
-  const sub = (content: ComponentChildren) => <div class="sub">{content}</div>;
+  const mark = (text: string, field: SearchField) => <Highlight text={text} terms={terms} field={field} />;
+  const columns: ItemColumn<Device, SortKey>[] = [
+    { key: 'name', label: 'field.device', cell: (device) => mark(orUnknown(i18n, device.name), 'name') },
+    { key: 'company', label: 'field.company', cell: (device) => mark(orUnknown(i18n, device.company), 'company') },
+    { key: 'user', label: 'field.user', cell: (device) => <UserCell device={device} terms={terms} /> },
+    {
+      key: 'build',
+      label: 'field.windowsAndBuild',
+      descendingFirst: true,
+      cell: (device) => (
+        <>
+          {mark(versionLabelOf(i18n, device), 'build')}{' '}
+          {device.supported === false && (
+            <span class="alarm small" title={t('table.supportEnded.hint')}>
+              {t('field.supportEnd')}
+            </span>
+          )}
+          <div class="sub">{mark(fullBuild(i18n, device.build), 'build')}</div>
+        </>
+      ),
+    },
+    {
+      key: 'months',
+      label: 'field.patchLevel',
+      descendingFirst: true,
+      cell: (device) => (
+        <>
+          <StatusPill status={patchStatus(i18n, device.patchLevel)} label={patchPillLabel(i18n, device)} />
+          <div class="sub">
+            {i18n.month(device.patchMonth)}
+            {device.kb && (
+              <>
+                {' · '}
+                {mark(device.kb, 'kb')}
+              </>
+            )}
+          </div>
+        </>
+      ),
+    },
+    { key: 'sync', label: 'field.lastSync', descendingFirst: true, cell: (device) => <SyncCell device={device} /> },
+    { key: 'compliance', label: 'field.compliance', cell: (device) => <StatusPill status={complianceStatus(i18n, device.compliance)} /> },
+    { key: 'risk', label: 'field.updateRisk', descendingFirst: true, cell: (device) => <RiskMeter device={device} /> },
+  ];
   return (
     <Card title={t('field.devices')} sub={<span role="status">{t('devices.hits', { count: devices.length })}</span>} id="devices">
       {devices.length === 0 ? (
         <Empty>{t('devices.noMatch')}</Empty>
       ) : (
-        <>
-          <div class="table-wrap" tabIndex={0} role="region" aria-label={t('table.devices')}>
-            <table class="devices">
-              <thead>
-                <tr>
-                  {COLUMNS.map((column) => (
-                    <SortHeader key={column.key} column={column} state={state} update={update} />
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((device) => (
-                  <tr key={device.id} onClick={() => !window.getSelection()?.toString() && onSelect(device)}>
-                    <th scope="row">
-                      <button
-                        type="button"
-                        class="device-name"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onSelect(device);
-                        }}
-                      >
-                        <Highlight text={orUnknown(i18n, device.name)} terms={terms} field="name" />
-                      </button>
-                      {sub(<Highlight text={hardwareLabel(i18n, device)} terms={terms} field="model" />)}
-                      {device.serialNumber && sub(i18n.rich('table.serial', { serial: <Highlight text={device.serialNumber} terms={terms} field="serial" /> }))}
-                    </th>
-                    <td>
-                      <Highlight text={orUnknown(i18n, device.company)} terms={terms} field="company" />
-                    </td>
-                    <td>
-                      {device.user || device.upn ? <Highlight text={device.user || device.upn} terms={terms} field="user" /> : <span class="muted">{t('value.noPrimaryUser')}</span>}
-                      {device.user && device.upn && sub(<Highlight text={device.upn} terms={terms} field="user" />)}
-                    </td>
-                    <td>
-                      <Highlight text={versionLabelOf(i18n, device)} terms={terms} field="build" />{' '}
-                      {device.supported === false && (
-                        <span class="alarm small" title={t('table.supportEnded.hint')}>
-                          {t('field.supportEnd')}
-                        </span>
-                      )}
-                      {sub(<Highlight text={fullBuild(i18n, device.build)} terms={terms} field="build" />)}
-                    </td>
-                    <td>
-                      <StatusPill status={patchStatus(i18n, device.patchLevel)} label={patchPillLabel(i18n, device)} />
-                      {sub(
-                        <>
-                          {i18n.month(device.patchMonth)}
-                          {device.kb && (
-                            <>
-                              {' · '}
-                              <Highlight text={device.kb} terms={terms} field="kb" />
-                            </>
-                          )}
-                        </>,
-                      )}
-                    </td>
-                    <td>
-                      <span class={device.stale ? 'alarm' : ''}>{i18n.relative(device.lastSync)}</span>
-                      {sub(i18n.dateTime(device.lastSync))}
-                    </td>
-                    <td>
-                      <StatusPill status={complianceStatus(i18n, device.compliance)} />
-                    </td>
-                    <td>
-                      <RiskMeter device={device} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pager total={devices.length} page={page} pages={pages} size={state.size} update={update} />
-        </>
+        <ItemTable
+          items={sorted}
+          columns={columns}
+          keyOf={(device) => device.id}
+          below={(device) => (
+            <>
+              <div class="sub">{mark(hardwareLabel(i18n, device), 'model')}</div>
+              {device.serialNumber && <div class="sub">{i18n.rich('table.serial', { serial: mark(device.serialNumber, 'serial') })}</div>}
+            </>
+          )}
+          label={t('table.devices')}
+          state={state}
+          update={update}
+          onSelect={onSelect}
+        />
       )}
       <p class="note">{t('table.kbNote')}</p>
     </Card>

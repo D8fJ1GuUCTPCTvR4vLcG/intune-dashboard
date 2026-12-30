@@ -14,6 +14,7 @@ import { Chips, CompanyPicker, ExportMenu, MoreFilters, MultiSelect, SearchBox, 
 import { Icon } from './icons';
 import { Tile } from './Kpis';
 import { orNotSpecified, orUnknown } from './labels';
+import { ListProgress } from './ListProgress';
 import { Pager, SortHeader, type SortColumn } from './table';
 import { VersionDialog } from './VersionDialog';
 
@@ -258,8 +259,9 @@ function Scope({ data, all, devices, missing, moreFilters, optionsOf, state, upd
   const { t, rich, dateTime } = useI18n();
   const { mode, evaluating, choosing } = data;
   const onTenant = mode === 'tenant';
-  const loadedAt = onTenant ? data.tenant.loadedAt : data.evaluatedAt;
-  const canReload = onTenant ? data.tenant.complete && !data.loading && !data.cancelled && !data.problem : !evaluating;
+  const { tenant } = data;
+  const loadedAt = onTenant ? tenant.shown.loadedAt : data.evaluatedAt;
+  const canReload = onTenant ? tenant.shown.complete && !tenant.loading && !tenant.cancelled && !tenant.problem : !evaluating;
   const count = devices.length;
   const canEvaluate = count > 0 && !evaluating && (onTenant || missing > 0);
   return (
@@ -329,55 +331,10 @@ interface AppsViewProps {
 
 const NO_APPS: App[] = [];
 
-/** State of the tenant-wide list while it is not complete, or while a new one replaces it. */
-function TenantProgress({ data, handlers }: { data: AppsData; handlers: ProblemHandlers }) {
-  const { t, dateTime } = useI18n();
-  const { tenant, received, problem } = data;
-  const kept = tenant.complete && tenant.loadedAt ? t('apps.oldList', { date: dateTime(tenant.loadedAt) }) : received > 0 ? t('apps.partial') : null;
-  if (data.loading) {
-    return (
-      <div class="banner progress">
-        <div class="row">
-          <span role="status">
-            {received > 0 ? t('apps.loaded', { count: received }) : t('apps.loading')} {kept}
-          </span>
-          <span class="spacer" />
-          <button type="button" class="btn" onClick={data.cancel}>
-            {t('action.cancel')}
-          </button>
-        </div>
-        {data.throttledUntil !== null && <Throttled until={data.throttledUntil} />}
-      </div>
-    );
-  }
-  if (data.cancelled) {
-    return (
-      <div class="banner row" role="status">
-        <span>
-          {t('apps.cancelled', { count: received })} {kept}
-        </span>
-        <button type="button" class="btn" onClick={data.load}>
-          {t('apps.continue')}
-        </button>
-      </div>
-    );
-  }
-  if (!problem) return null;
-  return (
-    <Card title={t(received > 0 ? 'apps.stopped' : 'apps.failed')}>
-      <ProblemMessage problem={problem} handlers={{ ...handlers, retry: data.load }} retryLabel="apps.continue" />
-      {received > 0 && (
-        <p class="note">
-          {t('apps.kept', { count: received })} {kept}
-        </p>
-      )}
-    </Card>
-  );
-}
-
 export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, state, update, handlers, exportContext, watchExport, onSelect }: AppsViewProps) {
-  const { t, rich, compare } = useI18n();
-  const { tenant, mode } = data;
+  const { t, rich, compare, dateTime } = useI18n();
+  const { mode } = data;
+  const { received, shown: tenant } = data.tenant;
   const { results, problem } = data.devices;
   const onTenant = mode === 'tenant';
   const [opened, setOpened] = useState<{ app: string; version: string } | null>(null);
@@ -413,7 +370,22 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
     <>
       {(evaluation ?? grouped) && <AppsFilterBar apps={apps} items={items} state={state} update={update} onExport={(format) => watchExport(exportApps(format, sortApps(items, state, compare), scope, appsContext))} />}
       <Scope data={data} all={all} devices={devices} missing={missing} moreFilters={moreFilters} optionsOf={optionsOf} state={state} update={update} />
-      {onTenant && <TenantProgress data={data} handlers={handlers} />}
+      {onTenant && (
+        <ListProgress
+          list={data.tenant}
+          handlers={handlers}
+          texts={{
+            loading: t('apps.loading'),
+            loaded: t('apps.loaded', { count: received }),
+            cancelled: t('apps.cancelled', { count: received }),
+            partial: t('apps.partial'),
+            old: (loadedAt) => t('apps.oldList', { date: dateTime(loadedAt) }),
+            failed: t('apps.failed'),
+            stopped: t('apps.stopped'),
+            kept: t('apps.kept', { count: received }),
+          }}
+        />
+      )}
       {onTenant && tenant.complete && grouped && grouped.unknownPlatform > 0 && (
         <div class="banner" role="status">
           {t('apps.unknownPlatform', { count: grouped.unknownPlatform })}

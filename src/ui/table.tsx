@@ -1,4 +1,5 @@
-import { PAGE_SIZES, type ViewState } from '../domain/view';
+import type { ComponentChildren } from 'preact';
+import { PAGE_SIZES, paginate, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { PlainKey } from '../i18n/types';
 import type { Update } from './FilterBar';
@@ -66,5 +67,71 @@ export function Pager({ total, page, pages, size, update, anchor = 'devices' }: 
         {t('pager.next')}
       </button>
     </nav>
+  );
+}
+
+export interface ItemColumn<T, K extends ViewState['sort']> extends SortColumn<K> {
+  /** Content of the cell. In the first column, it is the button that opens the details. */
+  cell: (item: T) => ComponentChildren;
+  title?: (item: T) => string | undefined;
+}
+
+interface ItemTableProps<T, K extends ViewState['sort']> {
+  /** All items in their order. */
+  items: readonly T[];
+  columns: readonly ItemColumn<T, K>[];
+  keyOf: (item: T) => string;
+  /** Further lines below the name. */
+  below?: (item: T) => ComponentChildren;
+  label: string;
+  compact?: boolean;
+  state: ViewState;
+  update: Update;
+  onSelect: (item: T) => void;
+}
+
+/** Sortable table with pages, whose rows open the details of a device. */
+export function ItemTable<T, K extends ViewState['sort']>({ items, columns, keyOf, below, label, compact = false, state, update, onSelect }: ItemTableProps<T, K>) {
+  const page = paginate(items, state.page, state.size);
+  const [first, ...others] = columns;
+  return (
+    <>
+      <div class="table-wrap" tabIndex={0} role="region" aria-label={label}>
+        <table class={compact ? 'devices compact' : 'devices'}>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <SortHeader key={column.key} column={column} state={state} update={update} />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {page.items.map((item) => (
+              <tr key={keyOf(item)} onClick={() => !window.getSelection()?.toString() && onSelect(item)}>
+                <th scope="row">
+                  <button
+                    type="button"
+                    class="device-name"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelect(item);
+                    }}
+                  >
+                    {first?.cell(item)}
+                  </button>
+                  {below?.(item)}
+                </th>
+                {others.map((column) => (
+                  <td key={column.key} title={column.title?.(item)}>
+                    {column.cell(item)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager total={items.length} page={page.page} pages={page.pages} size={state.size} update={update} />
+    </>
   );
 }
