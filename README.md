@@ -1,6 +1,6 @@
 # Intune Dashboard
 
-A read-only, fully static web app that shows the devices of the signed-in admin's Microsoft Intune tenant. For Windows devices, it covers patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. For macOS, iOS/iPadOS and Android, it covers management, ownership, compliance, version and last check-in. For Macs, iPhones and iPads, it also rates whether the version is up to date. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
+A read-only, fully static web app that shows the devices of the signed-in admin's Microsoft Intune tenant. For Windows devices, it covers patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. For macOS, iOS/iPadOS and Android, it covers management, ownership, compliance, version and last check-in. For Macs, iPhones and iPads, it also shows the product name and rates whether the version is up to date. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
 
 - **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/>
 - **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/?demo=1> (synthetic data, permanently labelled)
@@ -19,6 +19,7 @@ The page **Overview** shows everything about updates in one place. **Updates** l
 - **BIOS overview:** status, new releases, latest version per model and a device table with its own filters, see [Lenovo BIOS](#lenovo-bios).
 - **Installed apps:** apps with all detected versions, devices of a version, apps of a device, for the entire tenant or for selected devices, see [Installed apps](#installed-apps).
 - **Version status of Macs, iPhones and iPads:** up to date, outdated or probably without security updates, days behind, and the reason in the details, see [Version status](#version-status-of-macs-iphones-and-ipads).
+- **Product names of Macs, iPhones and iPads:** the identifier such as `Mac15,3` with its marketing name, the models that are still without a match, and what the match is based on, see [Product names](#product-names).
 - **Version catalog:** all Windows versions with their latest build, KB and end-of-support dates, and all major versions of macOS, iOS and iPadOS with their last security update.
 - **Export** of the current view as Excel or CSV, created in the browser in the active language. CSV is available with commas and with semicolons; the format that fits the regional format comes first. Dates are always exported as ISO values.
 - **Sharing:** the link contains view, filters, search and sorting, but not the language. Recipients see the data of their own tenant with their own permissions.
@@ -40,7 +41,7 @@ Words are combined with AND, case does not matter. `/` or Ctrl+K moves the focus
 | `kb:5143` | Derived KB |
 | `model:notebook` (`manufacturer`, `modell`, `hersteller`) | Manufacturer or model |
 
-The views **macOS**, **iOS/iPadOS** and **Android** support the same syntax and the same fields, except `kb`. `version:18.2` searches the OS version. Three more fields exist there. They are only searched when they are named, because `int` would otherwise find every device that Intune manages:
+The views **macOS**, **iOS/iPadOS** and **Android** support the same syntax and the same fields, except `kb`. `version:18.2` searches the OS version. For Macs, iPhones and iPads, `product:Mac15,3` (`productname`, `produkt`, `produktname`) searches the product name and its marketing name, as far as they are loaded. Words without a field name find them as well. Three more fields are only searched when they are named, because `int` would otherwise find every device that Intune manages:
 
 | Example | Meaning |
 |---|---|
@@ -113,6 +114,10 @@ Microsoft's sign-in and consent pages use the language that Microsoft selects. T
 | Letztes Sicherheitsupdate | Last security update |
 | Rückstand | Behind for |
 | Kompatibilität dieses Modells unbekannt | Compatibility of this model unknown |
+| Produktname | Product name |
+| Handelsname (aus den Daten von Apple) | Marketing name (from Apple data) |
+| Modellzuordnung: Produktname, Modell, Nicht zugeordnet | Model match: Product name, Model, Not matched |
+| Vorläufig (solange Produktnamen geladen werden) | Provisional (while product names are loading) |
 | Versionskatalog | Version catalog |
 | Seriennummer: Nicht verfügbar | Serial number: Not available |
 | Benutzerregistrierung (User Enrollment) | User Enrollment |
@@ -193,6 +198,7 @@ Sign-in requests the core permissions only. The optional ones are requested from
 | Update risk | Calculated in the browser from the values above | – | "–" without release data |
 | Threat state | `partnerReportedThreatState` of the managed device | Defender for Endpoint or another Mobile Threat Defense partner connected to Intune | "Nicht gemeldet" |
 | Installed BIOS version | Graph **beta** `GET /deviceManagement/managedDevices/{id}?$select=hardwareInformation`, one request per Lenovo device | Intune | Status "Abruf fehlgeschlagen" or "Keine BIOS-Daten in Intune" |
+| Product name of Macs, iPhones and iPads | The same request, one per device in the open view, see [Product names](#product-names) | Intune | Devices are rated by their model |
 | Latest BIOS versions | Public Lenovo catalogs, see [Lenovo BIOS](#lenovo-bios) | – | Last valid file, with its date |
 | Apps of the tenant | Graph v1.0 `GET /deviceManagement/detectedApps` | Intune | Error state in the view |
 | Devices of an app version | Graph v1.0 `GET /deviceManagement/detectedApps/{id}/managedDevices` | Intune | Error state in the dialog |
@@ -294,10 +300,11 @@ The names Intune, Co-managed and ConfigMgr come from the page on [tenant attach]
 **Limits.**
 
 - The serial number can be missing. According to [Microsoft](https://learn.microsoft.com/intune/device-management/inventory-and-status/device-details), Intune cannot show it for some personally owned Android devices with a work profile. [Android 12](https://developer.android.com/work/versions/android-12) no longer provides it there. Intune does not collect it for devices with [Apple User Enrollment](https://learn.microsoft.com/intune/device-enrollment/apple/user-enrollment-methods-ios), and [Apple](https://support.apple.com/guide/deployment/dep08f54fcf6/web) does not allow it to be queried with account-driven User Enrollment. Neither source names a limit for Macs in particular.
-- The model is the value that Intune reports. The app does not translate identifiers of Apple, it only uses them to find the compatible versions.
+- The model and the product name are the values that Intune reports. The marketing name below the product name comes from Apple's data and says so.
 - The version is the one from the last check-in. A device that has not checked in for a long time may already have a newer one. The table and the details say so.
 - Apple can release a version for some models only, or later for more models. The app follows Apple's lists, which can describe the devices imprecisely.
-- According to the documentation of [device filters](https://learn.microsoft.com/intune/fundamentals/filters/ref-device-properties), Macs can report a family such as `MacBook Pro` instead of a model. The exact model then stays unknown. Graph would only return the identifier with one more request per device.
+- According to the documentation of [device filters](https://learn.microsoft.com/intune/fundamentals/filters/ref-device-properties), Macs can report a family such as `MacBook Pro` instead of a model. The exact model comes from the [product name](#product-names), which takes one more request per device.
+- The hardware model of the admin center (**Device inventory** > **System Info**, for example `MK1A3LL/A`) is not shown, see [Hardware model](#hardware-model).
 - Excel can read a serial number such as `00123` in a CSV file as a number. The Excel export keeps it as text.
 - Security alerts cover all platforms, but they are only linked to Windows devices, see [Known limitations](#known-limitations).
 
@@ -330,7 +337,7 @@ Every Mac, iPhone and iPad gets a status for its version ([`src/domain/appleRati
 | Outdated | A newer update of the installed major version exists, or further updates only come with a newer major version |
 | Latest update of an older major version | All updates of a major version that still receives them are installed, but the model can run a newer one |
 
-- Macs, iPhones and iPads are rated separately, because Apple often releases different versions for them. Model and operating system together decide about the class.
+- Macs, iPhones and iPads are rated separately, because Apple often releases different versions for them. Product name, model and operating system decide about the class, in this order.
 - Versions are compared number by number. The build in "26.2 (25C1)" is ignored. Distances are measured in days between releases, never in major numbers, because Apple skipped from 18 to 26.
 - **Behind for** counts the days since the first newer version for the device that was released after the installed one. Without the second condition, an update such as 26.7.5 would count as behind since 27.0, which is older.
 - If the release data does not contain the installed version, but does contain the ones before and after it, the version is rated and the details say so.
@@ -348,7 +355,43 @@ All seven were updates for old iPhones and iPads: iOS 12 (342 days), 15 (434 day
 
 Apple [does not fix all known security issues](https://support.apple.com/guide/deployment/depc4c80847a/web) in older major versions, even while they still receive updates. "Latest update of an older major version" therefore is not equal to "Up to date".
 
-**Models.** Intune usually reports the names of iPhones and iPads, for example `iPhone 13`. The app compares names without regard to spelling, for example `(12.9")` and `12.9-inch`, and also understands identifiers such as `iPhone14,5`. Each model counts as able to run what Apple's lists state for it. An ambiguous name gets the values that are true for all its models. Without a match, the status shows "Compatibility of this model unknown": the device is rated against its class, and the app does not claim that it can or cannot run a newer major version. On 2026-12-30, the file contained 297 models.
+**Models.** The product name decides if it is loaded and Apple's data contains it, see [Product names](#product-names). Otherwise the model counts. Intune usually reports the names of iPhones and iPads, for example `iPhone 13`. The app compares names without regard to spelling, for example `(12.9")` and `12.9-inch`, and also understands identifiers such as `iPhone14,5`. Each model counts as able to run what Apple's lists state for it. An ambiguous name gets the values that are true for all its models. Without a match, the status shows "Compatibility of this model unknown": the device is rated against its class, and the app does not claim that it can or cannot run a newer major version. On 2026-12-30, the file contained 297 models.
+
+#### Product names
+
+A Mac can report the family `MacBook Pro` as its model, and `iPad Air` can be the first generation or any later one. The product name, for example `Mac15,3` or `iPad8,12`, is exact. The app reads it for Macs, iPhones and iPads ([`src/data/useAppleHardware.ts`](src/data/useAppleHardware.ts)).
+
+**Source.** Graph beta `GET /deviceManagement/managedDevices/{id}?$select=hardwareInformation`, property [productName](https://learn.microsoft.com/graph/api/resources/intune-devices-hardwareinformation?view=graph-rest-beta). `DeviceManagementManagedDevices.Read.All` is enough. According to the [documentation](https://learn.microsoft.com/graph/api/resources/intune-devices-manageddevice?view=graph-rest-beta), a list returns these properties without their values. They need a request for a single device, so the app does not ask the list for them.
+
+**Loading.**
+
+- The device list appears at once, rated by model. The product names follow for the devices of the open view, at first for those whose model is unknown. macOS and iOS/iPadOS only read their own devices. Nothing is read for Android and Windows.
+- Until all are read, the version status, the tiles and the charts are marked as provisional. A table that is sorted by a value that can still change keeps its order until **Sort again** is pressed.
+- Loading can be canceled and continued. It pauses in other views and keeps what it has. The device with open details is read next. All requests share the [throttling](#throttling) with the other requests to Intune.
+- A device that fails does not stop the others and can be read again. If Graph denies all of them, both views work with the models as before.
+- **Refresh** discards the product names. They stay in memory only.
+
+**Match** ([`src/domain/appleRating.ts`](src/domain/appleRating.ts)).
+
+1. The product name counts if Apple's data contains it. It also tells an iPhone from an iPad.
+2. Otherwise the model counts, as described above.
+3. Without either, the status shows "Compatibility of this model unknown".
+
+If product name and model belong to different devices, the product name counts, and the details say so. They also tell why a product name did not help: not loaded yet, not reported by Intune, request failed, or not contained in Apple's data. The card **Model match** counts the devices without a match and lists the values that Intune reports for them.
+
+**Limits.** Intune updates the product name about once a week, so it can be missing for a new device. It is only available if Intune has the right to query [device information](https://developer.apple.com/documentation/devicemanagement/device-information-command). Microsoft does not document for which personal devices this is not the case.
+
+#### Hardware model
+
+The admin center shows a part number such as `MK1A3LL/A` as **Hardware model**. The app does not show it, because no source that it could use is documented:
+
+| Source | Finding on 2026-12-30 |
+|---|---|
+| `hardwareInformation` | Only has `model` and `productName`. Neither is described as a part number. |
+| Relationship `deviceInventories` of `managedDevice` (beta) | Neither part of the [reference](https://learn.microsoft.com/graph/api/resources/intune-devices-manageddevice?view=graph-rest-beta) nor of Graph's public beta schema (`$metadata`). Users [report](https://techcommunity.microsoft.com/discussions/microsoft-intune/intune-app-inventory-graph/4524828) `403` outside of the admin center. |
+| Intune [data platform](https://learn.microsoft.com/intune/advanced-analytics/ref-data-platform-schema) | Lists `HardwareModel` for Android and Windows only. |
+
+A test in a real tenant is still open. Apple calls the value [ModelNumber](https://developer.apple.com/documentation/devicemanagement/deviceinformationresponse/queryresponses-data.dictionary) and provides it on Macs with Apple silicon only. The app never derives it from the product name.
 
 #### Measurements
 
@@ -360,6 +403,15 @@ Apple [does not fix all known security issues](https://support.apple.com/guide/d
 | 100 | 100 | 0.1 s | 5.0 s | 5.2 s (11 requests) | 12 MB (5 MB before) | 51 ms |
 
 Searching, sorting and switching between the three views take less than 30 ms. The real time depends on the response time and the page size of Graph.
+
+**Product names, simulated** on 2026-12-30 in Chrome with 2,500 Macs and 2,500 iPhones, of which 60 % only report a family, and answers after 100 ms:
+
+| View | Requests for product names | Devices visible | All product names |
+|---|---|---|---|
+| macOS | 2,500 | 0.3 s | 28 s |
+| iOS/iPadOS, opened afterwards | 2,500 | at once | 27 s |
+
+No device was read twice, and nothing blocked the page for more than 50 ms while loading. Sorting, searching and opening details took less than 0.3 s meanwhile. In a real tenant, the throttling of Graph can make this take much longer.
 
 ### Installed apps
 
@@ -514,7 +566,7 @@ tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 - **fflate** (MIT, no dependencies) compresses the Excel file. It is loaded with the first Excel export.
 - **MSAL** (`@azure/msal-browser`) is loaded only when a sign-in is possible, not in demo mode.
 - **No translation library:** a small typed module covers texts with parameters, plural forms (`Intl.PluralRules`) and formats. `src/domain` returns codes and message keys, never sentences, so links, filters and the stored trend do not depend on the language.
-- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data. The same applies to the search and the filters for apps, and to `managed`, `ownership`, `compliance`, `osVersion` and `model` in the views for the other platforms. `versionStatus` and `behind` exist only for macOS and iOS/iPadOS. Those views ignore the filters for Windows.
+- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data. The same applies to the search and the filters for apps, and to `managed`, `ownership`, `compliance`, `osVersion` and `model` in the views for the other platforms. `versionStatus`, `behind`, `productName` and `match` exist only for macOS and iOS/iPadOS. Those views ignore the filters for Windows.
 - Every source loads and fails independently. Older data stays visible while a refresh runs or after it failed.
 
 ### Security
@@ -536,6 +588,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Installed apps:** automated tests use synthetic data only. Loading the complete list despite throttling was confirmed in a real tenant on 2026-12-30. A comparison with Discovered apps in the Intune admin center is still open.
 - **macOS, iOS/iPadOS and Android:** automated tests use synthetic data only. The first version showed no devices in a real tenant because of its filter, see [above](#macos-iosipados-and-android). Since the correction, the views for macOS and iOS/iPadOS show the devices of a real tenant. The number of devices per platform has not been compared with the Intune admin center yet.
 - **Version status of Apple devices:** automated tests use invented versions and devices, the generator was run against the real sources. On 2026-12-30, a tenant administrator confirmed that Macs, iPhones and iPads on the live site match the Intune admin center (version 2026.12.30.105).
+- **Product names:** automated tests use synthetic devices only. Whether they reduce the number of devices without a match in a real tenant, and whether they match the Intune admin center, has not been checked yet.
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations
