@@ -2,13 +2,14 @@
 import type { DataSource } from '../data/source';
 import type { AppleCatalog } from '../domain/appleVersions';
 import type { RawDevice } from '../domain/types';
-import { sleep } from '../graph/client';
-import { DEMO_MACS, DEMO_MOBILES, demoVersion } from './appleDevices';
+import { GraphError, sleep } from '../graph/client';
+import { DEMO_MACS, DEMO_MOBILES, demoProductName, demoVersion, failsAtFirst } from './appleDevices';
 import { demoList } from './list';
 import { random } from './random';
 
 const DAY = 86_400_000;
 const LIST_MS = 600;
+const RESPONSE_MS = 120;
 
 interface Kind {
   prefix: string;
@@ -48,7 +49,7 @@ const FIRST = ['Lena', 'Milo', 'Nora', 'Oskar', 'Paula', 'Quirin', 'Rosa', 'Samu
 const LAST = ['Muster', 'Beispiel', 'Demo', 'Probe', 'Test', 'Vorlage'];
 
 /** Uses its own random numbers, so that the Windows devices of the demo stay the same. */
-export function createDemoPlatforms(count: number, companyNames: readonly string[], now: number, windows: readonly RawDevice[], loadCatalog: (signal: AbortSignal) => Promise<AppleCatalog>): Pick<DataSource, 'allDevices'> & { companies: Map<string, string> } {
+export function createDemoPlatforms(count: number, companyNames: readonly string[], now: number, windows: readonly RawDevice[], loadCatalog: (signal: AbortSignal) => Promise<AppleCatalog>): Pick<DataSource, 'allDevices' | 'appleHardware'> & { companies: Map<string, string> } {
   const next = random(77);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
   const companies = new Map<string, string>();
@@ -91,16 +92,30 @@ export function createDemoPlatforms(count: number, companyNames: readonly string
       return device;
     }),
   );
+  const models = new Map(others.map(({ id, model }) => [id, model ?? '']));
+  const asked = new Set<string>();
+  let catalog: AppleCatalog | null = null;
   return {
     companies,
+    appleHardware: async (deviceId, { signal }) => {
+      await sleep(RESPONSE_MS, signal);
+      const index = Number(deviceId.replace(/\D/g, ''));
+      // The second attempt succeeds, so that a retry can be tried out.
+      if (failsAtFirst(index) && !asked.has(deviceId)) {
+        asked.add(deviceId);
+        throw new GraphError('server', 503, 'demo');
+      }
+      return { productName: demoProductName(catalog, models.get(deviceId) ?? '', index) };
+    },
     allDevices: () => demoList(async (signal) => {
-      const [catalog] = await Promise.all([loadCatalog(signal).catch(() => null), sleep(LIST_MS, signal)]);
+      const [loaded] = await Promise.all([loadCatalog(signal).catch(() => null), sleep(LIST_MS, signal)]);
       signal.throwIfAborted();
+      catalog = loaded;
       return [
         ...windows,
         ...others.map((device) => {
           const position = positions.get(device.id);
-          return position === undefined ? device : { ...device, osVersion: demoVersion(catalog, device.operatingSystem === 'macOS' ? 'mac' : 'iphone', device.model ?? '', position) };
+          return position === undefined ? device : { ...device, osVersion: demoVersion(loaded, device.operatingSystem === 'macOS' ? 'mac' : 'iphone', device.model ?? '', position) };
         }),
       ];
     }),
