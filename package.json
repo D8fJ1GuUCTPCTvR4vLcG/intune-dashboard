@@ -19,6 +19,7 @@
     "test:e2e": "playwright test",
     "releases:update": "node scripts/fetch-releases.mjs",
     "bios:update": "node scripts/fetch-lenovo-bios.mjs",
+    "apple:update": "node scripts/fetch-apple-releases.mjs",
     "version:check": "node scripts/version.mjs check"
   },
   "devDependencies": {
