@@ -1,6 +1,6 @@
 # Intune Dashboard
 
-A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
+A read-only, fully static web app that shows the devices of the signed-in admin's Microsoft Intune tenant. For Windows devices, it covers patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. For macOS, iOS/iPadOS and Android, it covers management, ownership, compliance, version and last check-in. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
 
 - **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/>
 - **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/?demo=1> (synthetic data, permanently labelled)
@@ -9,7 +9,7 @@ There is no backend. The browser talks directly to Microsoft Entra ID and Micros
 
 ## Features
 
-The page **Overview** shows everything about updates in one place. **Updates** lists derived KBs and builds, **BIOS** compares the BIOS versions of Lenovo devices with Lenovo's catalogs, **Apps** lists the installed apps with their versions, **Security** shows Microsoft security alerts and the Intune threat state, and **Permissions** manages optional permissions. This document uses the English names of the user interface; the [glossary](#glossary) lists the German ones.
+The page **Overview** shows everything about updates in one place. **Updates** lists derived KBs and builds, **BIOS** compares the BIOS versions of Lenovo devices with Lenovo's catalogs, **Apps** lists the installed apps with their versions. These four views only cover Windows. **macOS**, **iOS/iPadOS** and **Android** show the [devices of the other platforms](#macos-iosipados-and-android). **Security** shows Microsoft security alerts and the Intune threat state, and **Permissions** manages optional permissions. This document uses the English names of the user interface; the [glossary](#glossary) lists the German ones.
 
 - **Key figures:** share of up-to-date devices, devices one, two, and three or more months behind, devices without a sync for 14 days, Windows 10, unsupported versions, critical update risk.
 - **Charts:** patch level, update risk, trend with a 90 % target, Windows versions, patch months, companies. Every chart has a table view, except the two bars, whose legends already contain all values.
@@ -38,6 +38,14 @@ Words are combined with AND, case does not matter. `/` or Ctrl+K moves the focus
 | `sn:5CG` (`serial`, `seriennummer`) | Serial number |
 | `kb:5143` | Derived KB |
 | `model:notebook` (`manufacturer`, `modell`, `hersteller`) | Manufacturer or model |
+
+The views **macOS**, **iOS/iPadOS** and **Android** support the same syntax and the same fields, except `kb`. `version:18.2` searches the OS version. Three more fields exist there. They are only searched when they are named, because `int` would otherwise find every device that Intune manages:
+
+| Example | Meaning |
+|---|---|
+| `managed:intune` (`managedby`, `verwaltet`, `verwaltetvon`) | Managed by |
+| `ownership:personal` (`owner`, `besitz`) | Ownership |
+| `compliance:"not compliant"` (`konformität`) | Compliance |
 
 The view **Apps** has its own search box for name, publisher and version. It supports words, exact phrases and `-`, but no field names.
 
@@ -90,6 +98,14 @@ Microsoft's sign-in and consent pages use the language that Microsoft selects. T
 | Nicht angegeben, Nicht ermittelbar | Not specified, Cannot be determined |
 | Privates Gerät | Personal device |
 | Gemeinsam verwaltetes Gerät | Co-managed device |
+| Weitere Plattformen | Other platforms |
+| Verwaltet von: Intune, Co-managed, ConfigMgr, MDE | Managed by: Intune, Co-managed, ConfigMgr, MDE |
+| Besitz: Unternehmen, Privat, Unbekannt | Ownership: Corporate, Personal, Unknown |
+| Konformität | Compliance |
+| Betriebssystemversion | OS version |
+| Seriennummer: Nicht verfügbar | Serial number: Not available |
+| Benutzerregistrierung (User Enrollment) | User Enrollment |
+| Privates Gerät mit Arbeitsprofil | Personally owned device with a work profile |
 
 ## Setup
 
@@ -144,7 +160,7 @@ All permissions are delegated Microsoft Graph permissions and allow reading only
 | Permission | Reason | Admin consent | Required role of the user |
 |---|---|---|---|
 | `User.Read` | Sign-in and tenant name | no | none |
-| `DeviceManagementManagedDevices.Read.All` | Windows devices, build, compliance, serial number, ownership, Intune threat state, BIOS version, installed apps | yes | Intune role that can read managed devices, e.g. *Read Only Operator* |
+| `DeviceManagementManagedDevices.Read.All` | Devices of all platforms, build, compliance, serial number, ownership, Intune threat state, BIOS version, installed apps | yes | Intune role that can read managed devices, e.g. *Read Only Operator* |
 | `User.Read.All` (optional) | `companyName` of the primary users | yes | Permission to read user profiles |
 | `SecurityAlert.Read.All` (optional) | Security alerts | yes | *Security Reader*, *Global Reader*, *Security Operator* or *Security Administrator* |
 
@@ -157,6 +173,7 @@ Sign-in requests the core permissions only. The optional ones are requested from
 | Content | Source | Licence | Fallback |
 |---|---|---|---|
 | Devices, compliance, serial number, ownership | Graph v1.0 `GET /deviceManagement/managedDevices` | Intune | Error state with the cause |
+| Devices with macOS, iOS/iPadOS and Android | The same endpoint with another filter, see [below](#macos-iosipados-and-android) | Intune | Error state in the view |
 | Edition | Graph **beta** `GET /deviceManagement/managedDevices?$select=id,skuNumber` | Intune | Edition "unknown" |
 | Company | Graph v1.0 `GET /users?$select=id,companyName` | Entra ID | Intune device category, then "Unbekannt" |
 | Tenant name | Graph v1.0 `GET /organization` | – | Tenant ID only |
@@ -225,6 +242,57 @@ Devices count as Lenovo clients if their manufacturer is "Lenovo" in any spellin
 The percentages refer to assessable devices ("Up to date" and "Outdated") only.
 
 **Limits.** Intune refreshes hardware data only [every seven days](https://learn.microsoft.com/intune/device-management/inventory-and-status/device-details), so a recent update can appear late. Lenovo's support page can list a version some days before the catalogs do, and its dates can differ by a few days from those of the catalogs. In a comparison on 2026-12-29, the versions of 21CB, 11JN, 20N3, 21NS and 11JA matched the support page; for 21K5 the page already listed 1.53 while the catalogs still contained 1.52.
+
+### macOS, iOS/iPadOS and Android
+
+The three views show the current state only. These devices are not part of the key figures for Windows, the update risk, the update alerts, the trend, **BIOS** or **Apps**.
+
+**Loading** ([`src/data/usePlatforms.ts`](src/data/usePlatforms.ts)). One list of `GET /v1.0/deviceManagement/managedDevices` serves all three views. It is read when one of them is opened for the first time.
+
+- The filter `operatingSystem ne 'Windows'` keeps the list short. The Graph reference names neither this filter nor the possible operating systems, so the app also checks every device in the browser. If Graph rejects the filter with HTTP 400, the app reads all devices.
+- The list behaves like the list of apps: loaded pages are shown at once and kept, loading can be canceled and continued, and it pauses while a Windows view is open. All requests share the [throttling](#throttling) with the other requests to Intune.
+- **Refresh** discards the list only if it was loaded before. It is read again as soon as one of the three views is open.
+- The companies of the primary users are read after the list, and only for users that the Windows devices do not already cover. Without `User.Read.All`, the device category is used.
+- The devices stay in memory until the end of the session. They are never written to IndexedDB, `localStorage` or logs.
+
+**Platform** ([`src/domain/platforms.ts`](src/domain/platforms.ts)). The beginning of the operating system name decides, regardless of case: `mac`, `ios`, `ipad`, `iphone` or `android`. Every view states how many devices have another name, for example Linux or ChromeOS.
+
+**Managed by.** Microsoft documents the names in the admin center and the values of [managementAgentType](https://learn.microsoft.com/graph/api/resources/intune-devices-managementagenttype), but not which belong together. This table follows the descriptions of the values:
+
+| Value of `managementAgent` | Name |
+|---|---|
+| `mdm`, `intuneClient` | Intune |
+| `configurationManagerClientMdm`, `configurationManagerClientMdmEas` | Co-managed |
+| `configurationManagerClient` | ConfigMgr |
+| `msSense` | MDE |
+| `unknown` or empty | Unknown |
+| Everything else, for example `jamf` or `googleCloudDevicePolicyController` | The value itself |
+
+The names Intune, Co-managed and ConfigMgr come from the page on [tenant attach](https://learn.microsoft.com/intune/fundamentals/tenant-attach). The page on [endpoint security](https://learn.microsoft.com/intune/device-security/endpoint-security-devices) uses "MDM" and "MDM/ConfigMgr Agent" for the first two.
+
+**Rules.**
+
+- Versions are compared by number, so `18.10` is newer than `18.9`. The app does not call any version outdated or unsupported.
+- The share of compliant devices refers to all devices of the platform in the current selection. The tile names this number.
+- "Not compliant" contains only this state. Devices in the grace period or with an error have states of their own in the filter.
+- Devices that never checked in count as "No check-in > 14 days".
+- Only the company carries over between Windows and the other platforms, and between the platforms. All other filters start empty.
+
+**Limits.**
+
+- The serial number can be missing. According to [Microsoft](https://learn.microsoft.com/intune/device-management/inventory-and-status/device-details), Intune cannot show it for some personally owned Android devices with a work profile. [Android 12](https://developer.android.com/work/versions/android-12) no longer provides it there. Intune does not collect it for devices with [Apple User Enrollment](https://learn.microsoft.com/intune/device-enrollment/apple/user-enrollment-methods-ios), and [Apple](https://support.apple.com/guide/deployment/dep08f54fcf6/web) does not allow it to be queried with account-driven User Enrollment. Neither source names a limit for Macs in particular.
+- The model is the value that Intune reports. Identifiers of Apple are not translated.
+- Excel can read a serial number such as `00123` in a CSV file as a number. The Excel export keeps it as text.
+- Security alerts cover all platforms, but they are only linked to Windows devices, see [Known limitations](#known-limitations).
+
+**Simulated** on 2026-12-30 in Chrome with 10,000 synthetic devices across the three platforms and answers after 40 ms:
+
+| Entries per page | Requests for devices | First devices | Complete list | With companies | JavaScript memory | Longest block |
+|---|---|---|---|---|---|---|
+| 1,000 | 10 | 0.2 s | 1.0 s | 1.2 s (11 requests) | 12 MB (5 MB before) | below 50 ms |
+| 100 | 100 | 0.1 s | 5.0 s | 5.2 s (11 requests) | 12 MB (5 MB before) | 51 ms |
+
+Searching, sorting and switching between the three views take less than 30 ms. The real time depends on the response time and the page size of Graph.
 
 ### Installed apps
 
@@ -365,7 +433,7 @@ Not adopted because they need a server, more permissions or several tenants: bac
 scripts/      build version, generators for release and BIOS data, CSP
 src/auth/     MSAL redirect flow, admin consent, scopes, error classification
 src/graph/    GET-only client (retries, cancellation), shared throttling, resumable lists, endpoints, beta calls
-src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, app versions, key figures, alerts, view state, search, export
+src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, app versions, other platforms, key figures, alerts, view state, search, export
 src/i18n/     language detection, dictionaries, number and date formats
 src/data/     data source interface, dashboard state, IndexedDB history
 src/demo/     synthetic data source
@@ -379,7 +447,7 @@ tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 - **fflate** (MIT, no dependencies) compresses the Excel file. It is loaded with the first Excel export.
 - **MSAL** (`@azure/msal-browser`) is loaded only when a sign-in is possible, not in demo mode.
 - **No translation library:** a small typed module covers texts with parameters, plural forms (`Intl.PluralRules`) and formats. `src/domain` returns codes and message keys, never sentences, so links, filters and the stored trend do not depend on the language.
-- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data. The same applies to the search and the filters for apps.
+- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data. The same applies to the search and the filters for apps, and to `managed`, `ownership`, `compliance`, `osVersion` and `model` in the views for the other platforms. Those views ignore the filters for Windows.
 - Every source loads and fails independently. Older data stays visible while a refresh runs or after it failed.
 
 ### Security
@@ -399,6 +467,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Languages:** the end-to-end tests open every view, dialog and error state with a German, an English and an unsupported browser language and search all visible texts and labels for the other language. Unit tests compare the dictionaries and find texts that are written directly in the code.
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45). The administrator also confirmed that the live site works in English with a real account (version 2026.12.29.60).
 - **Installed apps:** automated tests use synthetic data only. Loading the complete list despite throttling was confirmed in a real tenant on 2026-12-30. A comparison with Discovered apps in the Intune admin center is still open.
+- **macOS, iOS/iPadOS and Android:** automated tests use synthetic data only. The filter and the number of devices have not been compared with a real tenant yet.
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations
@@ -406,7 +475,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - The Defender risk score is not available, see [Threat state](#threat-state).
 - `frame-ancestors` is not possible in a CSP meta tag. GitHub Pages therefore offers no protection against embedding the site in a frame.
 - When a filter is active, alerts without a matching Intune device are hidden.
-- An alert is linked by Entra device ID, otherwise by host name if exactly one device has that name.
+- An alert is linked by Entra device ID, otherwise by host name if exactly one device has that name. Only Windows devices are considered. An alert for a Mac or a mobile device therefore appears as "not in Intune", and it could be linked to a Windows device with the same host name.
 - GitHub disables scheduled workflows in public repositories after 60 days without repository activity. The footer then marks the release data and the BIOS data as outdated; re-enable the workflow on the **Actions** page.
 - Only the global Microsoft cloud is supported, not national clouds.
 
