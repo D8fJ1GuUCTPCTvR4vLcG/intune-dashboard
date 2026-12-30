@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { appleCatalog } from '../unit/appleCatalog';
 
 /** Synthetic identities. They match no real tenant, user or device. */
 export const TENANT = '22222222-2222-4222-8222-222222222222';
@@ -108,6 +109,35 @@ export const OTHERS = [
   other('and-2', 'AndroidEnterprise', 7, { osVersion: null, managedDeviceOwnerType: 'personal', serialNumber: '', managementAgent: null }),
   other('lnx-1', 'Linux', 8),
 ];
+const apple = (id: string, index: number, model: string, osVersion: string | null, values: object = {}) => other(id, id.startsWith('mac') ? 'macOS' : id === 'ios-pad' ? 'iPadOS' : 'iOS', index, { model, osVersion, ...values });
+/** Macs, iPhones and iPads with every version status, see tests/unit/appleCatalog.ts. */
+export const APPLE_DEVICES = [
+  apple('mac-current', 21, 'Mac mini (2024)', '27.1 (26B1)'),
+  apple('mac-model', 22, 'Mac mini (2018)', '26.2 (25C1)'),
+  apple('mac-older', 23, 'Mac mini (2024)', '26.2 (25C1)'),
+  apple('mac-outdated', 24, 'Mac mini (2024)', '26', { lastSyncDateTime: ago(20) }),
+  apple('mac-recent', 25, 'Mac mini (2024)', '27'),
+  apple('mac-ended', 26, 'Mac mini (2018)', '15.2'),
+  apple('mac-unknown', 27, 'MacBook Pro', '26.1'),
+  apple('mac-beta', 28, 'Mac mini (2024)', '28.0'),
+  apple('mac-none', 29, 'Mac mini (2024)', null),
+  apple('ios-current', 31, 'iPhone 13', '27.1'),
+  apple('ios-model', 32, 'iPhone XR', '18.7.2'),
+  apple('ios-older', 33, 'iPhone 13', '18.7.2'),
+  apple('ios-pad', 34, 'iPad (8th generation)', '26.1'),
+  apple('ios-ended', 35, 'iPhone X', '16.7.1'),
+  apple('ios-none', 36, 'iPhone 13', null),
+];
+/** The invented catalog, moved so that it is as old as stated today. */
+export function appleReleases(age = 0) {
+  const catalog = appleCatalog();
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const move = <T extends string | null>(date: T) => (date === null ? null : new Date(Date.parse(date) + today - Date.parse('2026-12-30')).toISOString().slice(0, 10)) as T;
+  const releases = (list: typeof catalog.releases.mac) => list.map((release) => ({ ...release, date: move(release.date), cve: move(release.cve) }));
+  const { mac, iphone, ipad } = catalog.releases;
+  return { ...catalog, generatedAt: new Date(today - age * 86_400_000).toISOString(), releases: { mac: releases(mac), iphone: releases(iphone), ipad: releases(ipad) } };
+}
 const pageOf = (url: URL) => Number(url.searchParams.get('$skiptoken') ?? 1);
 /** Splits devices into pages. */
 export const devicePages = (value: object[], size: number): Responder => (url) => {
@@ -161,6 +191,7 @@ export interface Scenario {
   deviceApps?: Responder;
   /** Null: the file is missing. */
   biosCatalog?: object | null;
+  appleCatalog?: object | null;
   /** Error that the sign-in page returns. */
   loginError?: { error: string; description: string } | null;
   /** Error of the token endpoint for refresh requests. */
@@ -226,6 +257,12 @@ export async function mock(page: Page, scenario: Scenario = {}) {
   await page.route('**/data/lenovo-bios.json', (route) =>
     scenario.biosCatalog === null ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ json: scenario.biosCatalog ?? biosCatalog() }),
   );
+
+  let appleRequests = 0;
+  await page.route('**/data/apple-releases.json', (route) => {
+    appleRequests += 1;
+    return scenario.appleCatalog === null ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ json: scenario.appleCatalog ?? appleReleases() });
+  });
 
   await page.route('https://login.microsoftonline.com/**', async (route) => {
     const url = new URL(route.request().url());
@@ -309,6 +346,8 @@ export async function mock(page: Page, scenario: Scenario = {}) {
   return {
     log,
     graph,
+    /** Number of requests for the release data of Apple. */
+    apple: () => appleRequests,
     bios: () => graph().filter(({ url }) => /^\/beta\/deviceManagement\/managedDevices\/[^/]+$/.test(url.pathname)),
     others: () => graph().filter(({ url }) => isOthers(url)),
     /** Requests for app data of the tenant, of versions and of devices. */

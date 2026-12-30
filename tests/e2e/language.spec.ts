@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createI18n, type I18n } from '../../src/i18n/i18n';
 import { LANGUAGE_KEYS, LANGUAGES, type Language } from '../../src/i18n/languages';
 import type { Message } from '../../src/i18n/types';
-import { DEVICES, error, list, mock, signIn, tile, watchProblems, withLenovo, type Scenario } from './mock';
+import { APPLE_DEVICES, DEVICES, error, list, mock, OTHERS, signIn, tile, watchProblems, withLenovo, type Scenario } from './mock';
 
 const BROWSERS = [
   { locale: 'de-DE', language: 'de', format: 'de-DE' },
@@ -16,6 +16,8 @@ const BROWSERS = [
 ] as const;
 const VIEWS = ['overview', 'patches', 'bios', 'apps', 'macos', 'ios', 'android', 'alerts', 'permissions'] as const;
 const PLATFORMS: readonly string[] = ['macos', 'ios', 'android'];
+/** Every BIOS and version status. */
+const EVERYTHING = withLenovo({ others: list([...OTHERS, ...APPLE_DEVICES]) });
 
 const rows = (page: Page) => page.locator('table.devices tbody tr');
 const open = (page: Page, name: string) => page.locator('.nav').getByRole('link', { name }).click();
@@ -82,7 +84,7 @@ for (const { locale, language, format } of BROWSERS) {
     test('shows every view, detail and dialog in one language', async ({ page }) => {
       test.slow();
       const problems = watchProblems(page);
-      await mock(page, withLenovo());
+      await mock(page, EVERYTHING);
       await page.goto('');
       await expect(page.getByRole('button', { name: t('signIn.button') })).toBeVisible();
       await expectOneLanguage(page, language, 'sign-in');
@@ -100,6 +102,16 @@ for (const { locale, language, format } of BROWSERS) {
         await check(view);
         for (const button of await page.locator('.toggle-table').all()) await button.click();
         await check(`${view} as tables`);
+        if (view !== 'macos' && view !== 'ios') continue;
+        for (const row of await rows(page).all()) {
+          await row.getByRole('button').click();
+          await expect(page.getByRole('dialog')).toBeVisible();
+          await check(`details of ${await page.getByRole('dialog').getByRole('heading').first().innerText()}`);
+          await page.keyboard.press('Escape');
+        }
+        await page.goto(`#/${view}?versionStatus=unsupported&versionStatus=notAssessable&behind=none&behind=over90&behind=unknown`);
+        await expect(page.locator('.chip')).toHaveCount(5);
+        await check(`filters of ${view}`);
       }
 
       await open(page, t('view.overview'));
@@ -153,7 +165,7 @@ for (const { locale, language, format } of BROWSERS) {
       await check('incomplete evaluation');
 
       await page.getByRole('button', { name: t('catalog.title') }).click();
-      await expect(page.getByRole('dialog').getByRole('table')).toBeVisible();
+      await expect(page.getByRole('dialog').getByRole('table')).toHaveCount(4);
       await check('catalog');
       await page.getByRole('button', { name: t('action.close') }).click();
       await open(page, t('view.overview'));
@@ -245,7 +257,7 @@ test.describe('English', () => {
     test(`meets WCAG 2.2 AA in every view (${colorScheme})`, async ({ page }) => {
       test.slow();
       await page.emulateMedia({ colorScheme });
-      await mock(page, withLenovo());
+      await mock(page, EVERYTHING);
       const check = async (name: string) => {
         const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
         expect(violations.map(({ id, nodes }) => `${name}: ${id} ${nodes[0]?.html ?? ''}`)).toEqual([]);
@@ -283,6 +295,7 @@ test.describe('English', () => {
       await check('details');
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: t('catalog.title') }).click();
+      await expect(page.getByRole('dialog').getByRole('table')).toHaveCount(4);
       await check('catalog');
     });
   }
