@@ -58,8 +58,9 @@ interface BarCardProps {
   column: string;
   /** In the order in which they appear. The short name is used where space is scarce. */
   bars: { key: string; name: string; short?: string; count: number; parts?: { status: Status; count: number }[] }[];
-  /** Name of the status that divides the bars into parts. */
+  /** Name of the status that divides the bars into parts, and all its values in their order. */
   partsLabel?: string;
+  statuses?: readonly Status[];
   total: number;
   selected: readonly string[];
   onToggle: (key: string) => void;
@@ -68,14 +69,14 @@ interface BarCardProps {
 }
 
 /** Horizontal bars with the number of devices, which set a filter. */
-export function BarCard({ title, label, column, bars, partsLabel, total, selected, onToggle, shown = Infinity }: BarCardProps) {
+export function BarCard({ title, label, column, bars, partsLabel, statuses = [], total, selected, onToggle, shown = Infinity }: BarCardProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [all, setAll] = useState(false);
   const axis = ticks(Math.max(0, ...bars.map((item) => item.count)));
   const top = axis.at(-1) ?? 1;
   const partsText = (parts: BarCardProps['bars'][number]['parts'] = []) => parts.map(({ status, count }) => t('chart.part', { name: status.label, number: count })).join(', ');
-  const statuses = new Map(bars.flatMap(({ parts = [] }) => parts.map(({ status }) => [status.label, status])));
+  const legend = statuses.filter(({ label: name }) => bars.some(({ parts = [] }) => parts.some(({ status }) => status.label === name)));
   return (
     <Card
       title={title}
@@ -92,9 +93,9 @@ export function BarCard({ title, label, column, bars, partsLabel, total, selecte
         <NoDevices />
       ) : (
         <>
-          {statuses.size > 0 && (
+          {legend.length > 0 && (
             <div class="legend">
-              {[...statuses.values()].map((status) => (
+              {legend.map((status) => (
                 <span key={status.label}>
                   <StatusIcon tone={status.tone} /> {status.label}
                 </span>

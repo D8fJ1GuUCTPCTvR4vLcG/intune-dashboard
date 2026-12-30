@@ -217,7 +217,7 @@ export function PlatformView({ platform, data, apple, all, devices, filters, sta
             label={t('platform.versions.label', { platform: name })}
             column={t('field.version')}
             bars={versions.map(([key, count]) => ({ key, name: orUnknown(i18n, key), count, ...(rated ? { parts: (parts.get(key) ?? []).map(([status, part]) => ({ status: versionStatusOf(i18n, status), count: part })) } : {}) }))}
-            {...(rated ? { partsLabel: t('field.versionStatus') } : {})}
+            {...(rated ? { partsLabel: t('field.versionStatus'), statuses: VERSION_STATUSES.map((status) => versionStatusOf(i18n, status)) } : {})}
             total={versions.reduce((sum, [, count]) => sum + count, 0)}
             selected={state.osVersion}
             onToggle={(key) => update({ osVersion: toggle(state.osVersion, key) })}

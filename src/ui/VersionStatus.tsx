@@ -23,7 +23,9 @@ export function VersionStatusCell({ device, apple }: { device: PlatformDevice; a
   if (!rating) return <span class="muted">{t(apple.loading ? 'value.loading' : 'apple.noData')}</span>;
   return (
     <>
-      <StatusPill status={versionStatusOf(i18n, rating.status)} />
+      <span class="version-status">
+        <StatusPill status={versionStatusOf(i18n, rating.status)} />
+      </span>
       {isForModelOnly(rating) && <div class="sub">{t('versionStatus.forModel')}</div>}
       {!rating.modelKnown && rating.status !== 'notAssessable' && <div class="sub">{t('versionStatus.unknownModel')}</div>}
     </>
@@ -103,7 +105,7 @@ export function VersionDetails({ device, apple }: { device: PlatformDevice; appl
     <>
       <h3>{t('field.versionStatus')}</h3>
       <Facts facts={facts} />
-      <p>{i18n.text(rating.reason)}</p>
+      <p class="reason">{i18n.text(rating.reason)}</p>
       {rating.notes.map((note) => (
         <p key={note[0]} class="note">
           {i18n.text(note)}
