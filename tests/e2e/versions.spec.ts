@@ -23,7 +23,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
     const rows = await page.locator('table.devices tbody tr').all();
     return Object.fromEntries(await Promise.all(rows.map(async (row) => {
       const cells = await row.locator('th, td').allInnerTexts();
-      return [cells[0]?.trim() ?? '', cells.slice(8).map((text) => text.trim().replace(/\s*\n\s*/g, ' | '))] as const;
+      return [cells[0]?.trim() ?? '', cells.slice(9).map((text) => text.trim().replace(/\s*\n\s*/g, ' | '))] as const;
     })));
   };
   const daysAgo = (count: number) => {
@@ -41,6 +41,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       await enter(page, '#/macos');
       const unknownModel = t('versionStatus.unknownModel');
       await expect(statusBar(page)).toBeVisible();
+      await expect(page.getByText(t('hardware.done'))).toHaveCount(1);
       expect(await ratings(page)).toEqual({
         'MAC-CURRENT': [t('versionStatus.current'), '27.1', '–'],
         'MAC-MODEL': [`${t('versionStatus.current')} | ${t('versionStatus.forModel')}`, '26.2', '–'],
@@ -63,6 +64,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
 
       await openView(page, 'ios');
       await expect(names(page).first()).toHaveText(/^IOS/);
+      await expect(page.getByText(t('hardware.done'))).toHaveCount(1);
       expect(await ratings(page)).toEqual({
         'IOS-CURRENT': [t('versionStatus.current'), '27.1', '–'],
         'IOS-MODEL': [`${t('versionStatus.current')} | ${t('versionStatus.forModel')}`, '18.7.2', '–'],
@@ -219,8 +221,8 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       };
       const separator = language === 'de' ? ';' : ',';
       const [header = '', line = ''] = (await save(1)).toString('utf8').replace('\uFEFF', '').split('\r\n');
-      expect(header.split(separator).slice(8, 11)).toEqual([t('field.versionStatus'), t('field.latestVersion'), t('export.daysBehind')]);
-      expect(line.split(separator).slice(8, 11)).toEqual([t('versionStatus.unsupported'), '26.2', '90']);
+      expect(header.split(separator).slice(10, 13)).toEqual([t('field.versionStatus'), t('field.latestVersion'), t('export.daysBehind')]);
+      expect(line.split(separator).slice(10, 13)).toEqual([t('versionStatus.unsupported'), '26.2', '90']);
       const sheets = unzipSync(await save(0));
       const about = strFromU8(sheets['xl/worksheets/sheet2.xml'] ?? new Uint8Array());
       expect(about).toContain(t('about.appleData'));

@@ -109,24 +109,24 @@ export const OTHERS = [
   other('and-2', 'AndroidEnterprise', 7, { osVersion: null, managedDeviceOwnerType: 'personal', serialNumber: '', managementAgent: null }),
   other('lnx-1', 'Linux', 8),
 ];
-const apple = (id: string, index: number, model: string, osVersion: string | null, values: object = {}) => other(id, id.startsWith('mac') ? 'macOS' : id === 'ios-pad' ? 'iPadOS' : 'iOS', index, { model, osVersion, ...values });
+export const appleDevice = (id: string, index: number, model: string, osVersion: string | null, values: object = {}) => other(id, id.startsWith('mac') ? 'macOS' : id === 'ios-pad' ? 'iPadOS' : 'iOS', index, { model, osVersion, ...values });
 /** Macs, iPhones and iPads with every version status, see tests/unit/appleCatalog.ts. */
 export const APPLE_DEVICES = [
-  apple('mac-current', 21, 'Mac mini (2024)', '27.1 (26B1)'),
-  apple('mac-model', 22, 'Mac mini (2018)', '26.2 (25C1)'),
-  apple('mac-older', 23, 'Mac mini (2024)', '26.2 (25C1)'),
-  apple('mac-outdated', 24, 'Mac mini (2024)', '26', { lastSyncDateTime: ago(20) }),
-  apple('mac-recent', 25, 'Mac mini (2024)', '27'),
-  apple('mac-ended', 26, 'Mac mini (2018)', '15.2'),
-  apple('mac-unknown', 27, 'MacBook Pro', '26.1'),
-  apple('mac-beta', 28, 'Mac mini (2024)', '28.0'),
-  apple('mac-none', 29, 'Mac mini (2024)', null),
-  apple('ios-current', 31, 'iPhone 13', '27.1'),
-  apple('ios-model', 32, 'iPhone XR', '18.7.2'),
-  apple('ios-older', 33, 'iPhone 13', '18.7.2'),
-  apple('ios-pad', 34, 'iPad (8th generation)', '26.1'),
-  apple('ios-ended', 35, 'iPhone X', '16.7.1'),
-  apple('ios-none', 36, 'iPhone 13', null),
+  appleDevice('mac-current', 21, 'Mac mini (2024)', '27.1 (26B1)'),
+  appleDevice('mac-model', 22, 'Mac mini (2018)', '26.2 (25C1)'),
+  appleDevice('mac-older', 23, 'Mac mini (2024)', '26.2 (25C1)'),
+  appleDevice('mac-outdated', 24, 'Mac mini (2024)', '26', { lastSyncDateTime: ago(20) }),
+  appleDevice('mac-recent', 25, 'Mac mini (2024)', '27'),
+  appleDevice('mac-ended', 26, 'Mac mini (2018)', '15.2'),
+  appleDevice('mac-unknown', 27, 'MacBook Pro', '26.1'),
+  appleDevice('mac-beta', 28, 'Mac mini (2024)', '28.0'),
+  appleDevice('mac-none', 29, 'Mac mini (2024)', null),
+  appleDevice('ios-current', 31, 'iPhone 13', '27.1'),
+  appleDevice('ios-model', 32, 'iPhone XR', '18.7.2'),
+  appleDevice('ios-older', 33, 'iPhone 13', '18.7.2'),
+  appleDevice('ios-pad', 34, 'iPad (8th generation)', '26.1'),
+  appleDevice('ios-ended', 35, 'iPhone X', '16.7.1'),
+  appleDevice('ios-none', 36, 'iPhone 13', null),
 ];
 /** The invented catalog, moved so that it is as old as stated today. */
 export function appleReleases(age = 0) {
@@ -168,6 +168,8 @@ export const INSTALLED: Record<string, string[]> = { 'device-1': ['reader-19', '
 export interface Reply {
   /** Milliseconds until the answer. */
   delay?: number;
+  /** Answers only after this. */
+  until?: Promise<void>;
   status?: number;
   body?: unknown;
   headers?: Record<string, string>;
@@ -184,6 +186,8 @@ export interface Scenario {
   beta?: Responder;
   /** Hardware data of one device. The call number counts per device. */
   bios?: Responder;
+  /** The same for a device with another operating system than Windows. */
+  hardware?: Responder;
   /** Tenant-wide list of apps. */
   apps?: Responder;
   /** Devices of one app version, and apps of one device. The call number counts per version or device. */
@@ -210,6 +214,11 @@ export const list = (value: unknown[]): Responder => () => ({ body: { value } })
 
 export const biosReply: Responder = (url) => ({
   body: { hardwareInformation: { systemManagementBIOSVersion: BIOS_VERSIONS[url.pathname.split('/').at(-1) ?? ''] ?? null } },
+});
+
+/** Reports product names by device. */
+export const hardware = (names: Record<string, string | null> = {}): Responder => (url) => ({
+  body: { hardwareInformation: { model: 'Test', productName: names[url.pathname.split('/').at(-1) ?? ''] ?? null } },
 });
 
 /** Two pages. */
@@ -243,6 +252,9 @@ const base64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('
 
 /** Whether a request belongs to the list of the other platforms, also after its filter was rejected. */
 const isOthers = ({ pathname, searchParams }: URL) => pathname === '/v1.0/deviceManagement/managedDevices' && (searchParams.has('others') || !!searchParams.get('$select')?.includes('managementAgent'));
+
+/** Hardware request of a device with another operating system than Windows. */
+const OTHER_HARDWARE = /^\/beta\/deviceManagement\/managedDevices\/((?:mac|ios|and|lnx|long)-[^/]+)$/;
 
 /** Simulates Entra ID and Graph at the network level. The app and MSAL run unmodified. */
 export async function mock(page: Page, scenario: Scenario = {}) {
@@ -313,7 +325,8 @@ export async function mock(page: Page, scenario: Scenario = {}) {
   const reply = async (route: Route, url: URL, key: string, responder: Responder) => {
     const call = (calls.get(key) ?? 0) + 1;
     calls.set(key, call);
-    const { status = 200, body = {}, headers = {}, delay = 0 } = responder(url, call);
+    const { status = 200, body = {}, headers = {}, delay = 0, until } = responder(url, call);
+    await until;
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     // The app may have cancelled the request in the meantime.
     await route
@@ -326,6 +339,8 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     const url = new URL(route.request().url());
     log.push({ method: route.request().method(), url });
     if (url.pathname === '/beta/deviceManagement/managedDevices') return reply(route, url, 'beta', scenario.beta ?? list(DEVICES.map(({ id }) => ({ id, skuNumber: 4 }))));
+    const [, hardwareDevice] = OTHER_HARDWARE.exec(url.pathname) ?? [];
+    if (hardwareDevice) return reply(route, url, hardwareDevice, scenario.hardware ?? hardware());
     const [, biosDevice] = /^\/beta\/deviceManagement\/managedDevices\/([^/]+)$/.exec(url.pathname) ?? [];
     if (biosDevice) return reply(route, url, biosDevice, scenario.bios ?? biosReply);
     if (/^\/beta\/deviceManagement\/managedDevices\/[^/]+\/detectedApps$/.test(url.pathname)) return reply(route, url, url.pathname, scenario.deviceApps ?? deviceAppsReply);
@@ -349,6 +364,8 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     /** Number of requests for the release data of Apple. */
     apple: () => appleRequests,
     bios: () => graph().filter(({ url }) => /^\/beta\/deviceManagement\/managedDevices\/[^/]+$/.test(url.pathname)),
+    /** IDs of the devices with another operating system whose hardware was asked for, in this order. */
+    hardwareIds: () => graph().flatMap(({ url }) => OTHER_HARDWARE.exec(url.pathname)?.[1] ?? []),
     others: () => graph().filter(({ url }) => isOthers(url)),
     /** Requests for app data of the tenant, of versions and of devices. */
     apps: () => graph().filter(({ url }) => url.pathname.includes('/detectedApps')),

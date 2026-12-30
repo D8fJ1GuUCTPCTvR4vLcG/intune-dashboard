@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createI18n, type I18n } from '../../src/i18n/i18n';
 import { LANGUAGE_KEYS, LANGUAGES, type Language } from '../../src/i18n/languages';
 import type { Message } from '../../src/i18n/types';
-import { APPLE_DEVICES, DEVICES, error, list, mock, OTHERS, signIn, tile, watchProblems, withLenovo, type Scenario } from './mock';
+import { APPLE_DEVICES, DEVICES, error, hardware, list, mock, OTHERS, signIn, tile, watchProblems, withLenovo, type Scenario } from './mock';
 
 const BROWSERS = [
   { locale: 'de-DE', language: 'de', format: 'de-DE' },
@@ -17,7 +17,12 @@ const BROWSERS = [
 const VIEWS = ['overview', 'patches', 'bios', 'apps', 'macos', 'ios', 'android', 'alerts', 'permissions'] as const;
 const PLATFORMS: readonly string[] = ['macos', 'ios', 'android'];
 /** Every BIOS and version status. */
-const EVERYTHING = withLenovo({ others: list([...OTHERS, ...APPLE_DEVICES]) });
+/** Every kind of product name: known, unknown, contradicting the model, missing and not readable. */
+const PRODUCT_NAMES = hardware({ 'mac-current': 'Mac16,10', 'mac-older': 'Mac99,1', 'mac-model': 'Mac16,10', 'mac-unknown': 'Mac99,1', 'ios-current': 'iPhone14,5', 'ios-older': 'iPhone11,8', 'ios-1': 'iPhone99,1' });
+const EVERYTHING = withLenovo({
+  others: list([...OTHERS, ...APPLE_DEVICES]),
+  hardware: (url, call) => (url.pathname.endsWith('-none') ? { status: 404, body: {} } : PRODUCT_NAMES(url, call)),
+});
 
 const rows = (page: Page) => page.locator('table.devices tbody tr');
 const open = (page: Page, name: string) => page.locator('.nav').getByRole('link', { name }).click();
@@ -99,6 +104,10 @@ for (const { locale, language, format } of BROWSERS) {
         if (view === 'bios') await expect(page.locator('.progress')).toHaveCount(0);
         if (view === 'apps') await expect(page.getByRole('button', { name: 'Test Reader' })).toBeVisible();
         await expect(page.locator('main .card').first()).toBeVisible();
+        if (view === 'macos' || view === 'ios') {
+          await expect(page.getByText(t('hardware.someFailed', { count: 1 }))).toBeVisible();
+          await page.locator('.card').filter({ hasText: t('hardware.note') }).getByRole('button').click();
+        }
         await check(view);
         for (const button of await page.locator('.toggle-table').all()) await button.click();
         await check(`${view} as tables`);
@@ -171,7 +180,9 @@ for (const { locale, language, format } of BROWSERS) {
       await open(page, t('view.overview'));
       await page.getByRole('button', { name: t('trend.delete') }).click();
       await check('confirmation');
-      expect(problems).toEqual([]);
+      // The product names of two devices fail on purpose. Every other failed answer is still listed with its address.
+      const expected = /\/(?:mac|ios)-none\?\$select=hardwareInformation$|^Failed to load resource: .* 404 /;
+      expect(problems.filter((problem) => !expected.test(problem))).toEqual([]);
     });
 
     test('explains errors in the same language', async ({ page }) => {
@@ -282,6 +293,7 @@ test.describe('English', () => {
           await page.getByRole('button', { name: t('apps.evaluate', { count: 13 }) }).click();
           await page.getByText(t('apps.someEmpty', { count: 10 })).click();
         }
+        if (view === 'macos' || view === 'ios') await page.locator('.card').filter({ hasText: t('hardware.note') }).getByRole('button').click();
         if (PLATFORMS.includes(view)) {
           await rows(page).first().getByRole('button').click();
           await check(`details of ${view}`);

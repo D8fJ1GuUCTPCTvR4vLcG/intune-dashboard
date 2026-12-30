@@ -33,10 +33,10 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       await expect(page).toHaveTitle(t('app.pageTitle', { view: 'macOS' }));
       await expect(page.getByText(t('scope.platform', { platform: 'macOS' }))).toBeVisible();
       await expect(page.locator('table.devices thead th')).toHaveText(
-        [t('field.device'), t('field.managedBy'), t('field.ownership'), t('field.compliance'), t('field.osVersion'), t('field.lastSync'), t('field.model'), t('field.serialNumber'), t('field.versionStatus'), t('field.latestVersion'), t('field.behind')].map((name) => new RegExp(`^${name}`)),
+        [t('field.device'), t('field.managedBy'), t('field.ownership'), t('field.compliance'), t('field.osVersion'), t('field.lastSync'), t('field.model'), t('field.productName'), t('field.serialNumber'), t('field.versionStatus'), t('field.latestVersion'), t('field.behind')].map((name) => new RegExp(`^${name}`)),
       );
       await expect(names(page)).toHaveText(['MAC-2', 'MAC-1']);
-      const [name, managed, ownership, compliance, version, sync, model, serial] = await cells(page, 0);
+      const [name, managed, ownership, compliance, version, sync, model, , serial] = await cells(page, 0);
       expect([name, managed, ownership, compliance, version, model, serial]).toEqual(['MAC-2', 'Co-managed', t('ownership.company'), t('compliance.noncompliant'), '15.9 (24W1)', 'Testgerät', 'SN-mac-2']);
       expect(sync).toContain(i18n.daysAgo(20));
       await expect(rows(page).first().locator('td').nth(4)).toHaveAttribute('title', /20\d\d/);
@@ -47,7 +47,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       const never = await cells(page, 0);
       expect(never[2]).toBe(t('ownership.personal'));
       expect(never[5]).toContain(t('value.neverSynced'));
-      expect(never.slice(6, 8)).toEqual(['iPad99,2', t('value.notAvailable')]);
+      expect([never[6], never[8]]).toEqual(['iPad99,2', t('value.notAvailable')]);
       await expect(page.locator('.vbar .name')).toHaveText(['18.10', '18.2', '9.3']);
 
       await open(page, 'android');
@@ -109,7 +109,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       await page.getByRole('combobox', { name: t('field.lastSync') }).selectOption('active');
       await expect(names(page)).toHaveText(['IOS-1']);
       await page.getByRole('combobox', { name: t('field.lastSync') }).selectOption('any');
-      await page.locator('.more').getByRole('button', { name: t('field.model') }).click();
+      await page.locator('.more').getByRole('button', { name: t('field.model'), exact: true }).click();
       await page.getByRole('checkbox', { name: /iPhone99,1/ }).check();
       await page.keyboard.press('Escape');
       await expect(names(page)).toHaveText(['IOS-1']);
@@ -133,11 +133,11 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       await names(page).first().click();
       const dialog = page.getByRole('dialog', { name: 'IOS-2' });
       await expect(dialog.locator('dt')).toHaveText([
-        t('field.versionStatus'), t('apple.source'), t('field.managedBy'), t('field.ownership'), t('field.compliance'), t('field.osVersion'), t('field.lastSync'), t('field.model'), t('field.serialNumber'), t('field.primaryUser'), t('field.company'),
+        t('field.versionStatus'), t('apple.source'), t('field.model'), t('field.productName'), t('field.marketingName'), t('match.basis'), t('field.managedBy'), t('field.ownership'), t('field.compliance'), t('field.osVersion'), t('field.lastSync'), t('field.serialNumber'), t('field.primaryUser'), t('field.company'),
         t('field.manufacturer'), t('field.os'), t('field.tenant'), t('field.intuneDeviceId'), t('details.management'),
       ]);
       await expect(dialog).toContainText(t('platform.serial.ios'));
-      await expect(dialog.getByRole('heading')).toHaveCount(3);
+      await expect(dialog.getByRole('heading')).toHaveCount(4);
       await expect(dialog.getByRole('link').last()).toHaveAttribute('href', 'https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/ios-2');
       await page.keyboard.press('Escape');
 
