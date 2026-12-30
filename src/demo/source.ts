@@ -10,6 +10,7 @@ import type { RawDevice, ReleaseCatalog } from '../domain/types';
 import { DEMO_ALERTS } from './alerts';
 import { createDemoApps } from './apps';
 import { createDemoBiosReader, demoBiosCatalog, demoLenovo, isDemoLenovo } from './bios';
+import { createDemoPlatforms } from './platforms';
 import { random } from './random';
 
 const DAY = 86_400_000;
@@ -133,6 +134,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     };
   });
 
+  const platforms = createDemoPlatforms(count, COMPANIES.map(([name]) => name), now);
   let catalog: Promise<ReleaseCatalog> | null = null;
   const loadCatalog = (signal: AbortSignal) => {
     catalog ??= loadReleaseCatalog(signal).catch((error: unknown) => {
@@ -155,7 +157,8 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
       return devices.map((device) => ({ ...device.raw, osVersion: osVersionOn(device, releases, now) }));
     },
     skus: () => Promise.resolve(skus),
-    companies: () => Promise.resolve(companies),
+    otherDevices: platforms.otherDevices,
+    companies: () => Promise.resolve(new Map([...companies, ...platforms.companies])),
     alerts: () => Promise.resolve({ items: alerts, truncated: false }),
     biosCatalog: () => Promise.resolve(demoBiosCatalog(now)),
     biosVersion: (deviceId, { signal }) => readBios(deviceId, signal),

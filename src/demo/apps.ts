@@ -1,7 +1,8 @@
 // Synthetic app inventory for the demo mode. Vendors, apps and versions are invented.
-import type { ResumableList, DataSource } from '../data/source';
+import type { DataSource } from '../data/source';
 import type { RawApp } from '../domain/apps';
 import { GraphError, sleep } from '../graph/client';
+import { demoList } from './list';
 import { random } from './random';
 
 interface DemoApp {
@@ -88,29 +89,16 @@ export function createDemoApps(devices: readonly { id: string; deviceName?: stri
   };
 
   const calls = new Map<string, number>();
-  /** Answers in one piece. */
-  const list = <T,>(read: (signal: AbortSignal) => Promise<T[]>): ResumableList<T> => {
-    let items: T[] = [];
-    return {
-      get count() {
-        return items.length;
-      },
-      get items() {
-        return items;
-      },
-      load: async ({ signal }) => (items = await read(signal)),
-    };
-  };
   return {
-    detectedApps: () => list(async (signal) => {
+    detectedApps: () => demoList(async (signal) => {
       await sleep(LIST_MS, signal);
       return build().entries;
     }),
-    appDevices: (entryId) => list(async (signal) => {
+    appDevices: (entryId) => demoList(async (signal) => {
       await sleep(LIST_MS, signal);
       return build().perEntry.get(entryId) ?? [];
     }),
-    deviceApps: (deviceId) => list(async (signal) => {
+    deviceApps: (deviceId) => demoList(async (signal) => {
       await sleep(RESPONSE_MS, signal);
       if (failsAtFirst(Number(deviceId.replace(/\D/g, '')))) {
         // Every second attempt succeeds, so that a retry can be tried out.

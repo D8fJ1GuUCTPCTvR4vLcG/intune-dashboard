@@ -23,6 +23,9 @@ const DEVICE_FIELDS = [
   'azureADDeviceId',
 ];
 
+/** The threat state is only shown for Windows devices. */
+const OTHER_DEVICE_FIELDS = [...DEVICE_FIELDS.filter((field) => field !== 'partnerReportedThreatState'), 'managementAgent'];
+
 const query = (path: string, params: Record<string, string>) =>
   `${path}?${Object.entries(params)
     .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
@@ -46,6 +49,17 @@ export async function fetchDevices(options: GraphOptions, onProgress: (count: nu
     result = await load({});
   }
   return result.items.filter((device) => device.operatingSystem?.toLowerCase() === 'windows');
+}
+
+/**
+ * Devices of all platforms except Windows in one list. Requires DeviceManagementManagedDevices.Read.All.
+ * The reference names neither this filter nor all operating systems, so the caller has to check the platform of every
+ * device. A list of known names would lose the devices with any other name.
+ */
+export function listOtherDevices(): PagedLoad<RawDevice> {
+  const $select = OTHER_DEVICE_FIELDS.join(',');
+  const path = '/v1.0/deviceManagement/managedDevices';
+  return createPagedLoad(query(path, { $select, $filter: "operatingSystem ne 'Windows'" }), query(path, { $select }));
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { graphGet, graphList, GraphError, retryAfterSeconds, sleep, type GraphOptions } from '../../src/graph/client';
 import { listDeviceApps } from '../../src/graph/beta';
-import { fetchCompanies, fetchDevices, listAppDevices, listDetectedApps } from '../../src/graph/endpoints';
+import { fetchCompanies, fetchDevices, listAppDevices, listDetectedApps, listOtherDevices } from '../../src/graph/endpoints';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers });
@@ -74,6 +74,21 @@ describe('graphGet', () => {
     expect(retryAfterSeconds('9999', 0)).toBe(120);
     expect(retryAfterSeconds(null, 3)).toBe(8);
     expect(retryAfterSeconds('rubbish', 1)).toBe(2);
+  });
+});
+
+describe('devices of other platforms', () => {
+  it('asks for everything except Windows in one list', async () => {
+    const { options, urls } = setup([json({ value: [{ id: '1' }], '@odata.nextLink': 'https://graph.microsoft.com/next' }), json({ value: [{ id: '2' }] })]);
+    expect(await listOtherDevices().load(options)).toEqual([{ id: '1' }, { id: '2' }]);
+    expect(urls()).toHaveLength(2);
+    expect(urls()[0]).toMatch(/^https:\/\/graph\.microsoft\.com\/v1\.0\/deviceManagement\/managedDevices\?\$select=[\w,]*\bmanagementAgent&\$filter=operatingSystem ne 'Windows'$/);
+  });
+
+  it('reads all devices if the filter is rejected', async () => {
+    const { options, urls } = setup([json({}, 400), json({ value: [{ id: '1' }] })]);
+    expect(await listOtherDevices().load(options)).toEqual([{ id: '1' }]);
+    expect(urls()[1]).not.toContain('$filter');
   });
 });
 
