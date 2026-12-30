@@ -23,9 +23,12 @@ const REDRAW_MS = 250;
 
 /**
  * Reads data of single devices on demand: for all given devices while `active`, and for a selected device.
- * Loading stops when it is no longer needed and continues with the missing devices later.
+ * Loading stops when it is no longer needed and continues with the missing devices later. A device of the running queue can
+ * be `urgent`. It is read next, but not twice.
  */
-export function useDeviceQueue<T>(read: (deviceId: string, context: LoadContext) => Promise<T>, deviceIds: readonly string[], active: boolean, selectedId: string | null): DeviceQueue<T> {
+export function useDeviceQueue<T>(read: (deviceId: string, context: LoadContext) => Promise<T>, deviceIds: readonly string[], active: boolean, selectedId: string | null, urgentId: string | null = null): DeviceQueue<T> {
+  const urgent = useRef(urgentId);
+  urgent.current = urgentId;
   const store = useRef(new Map<string, T | 'failed'>());
   const [results, setResults] = useState<DeviceQueue<T>['results']>(new Map());
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -59,7 +62,7 @@ export function useDeviceQueue<T>(read: (deviceId: string, context: LoadContext)
         }, REDRAW_MS);
       };
       setProblem(null);
-      readEach(missing, { read, onResult: add, onFailure: (id) => add(id, 'failed'), signal, onThrottle })
+      readEach(missing, { read, onResult: add, onFailure: (id) => add(id, 'failed'), urgent: () => urgent.current, signal, onThrottle })
         .catch((error: unknown) => {
           if (signal.aborted) return;
           // Throttled devices did not fail. They are only still missing.

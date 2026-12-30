@@ -5,8 +5,9 @@ import type { AppleCatalog } from '../domain/appleVersions';
 import type { RawApp } from '../domain/apps';
 import type { BiosCatalog } from '../domain/bios';
 import type { Snapshot } from '../domain/snapshots';
+import type { AppleHardware } from '../domain/platforms';
 import type { RawDevice, ReleaseCatalog } from '../domain/types';
-import { fetchBiosVersion, fetchSkuNumbers, listDeviceApps } from '../graph/beta';
+import { fetchAppleHardware, fetchBiosVersion, fetchSkuNumbers, listDeviceApps } from '../graph/beta';
 import { PATIENCE, type GraphOptions } from '../graph/client';
 import { fetchAlerts, fetchCompanies, fetchDevices, fetchTenantName, listAppDevices, listDetectedApps, listAllDevices } from '../graph/endpoints';
 import type { PagedLoad } from '../graph/paged';
@@ -46,6 +47,8 @@ export interface DataSource {
   appleCatalog: (signal: AbortSignal) => Promise<AppleCatalog>;
   /** Installed BIOS version of one device, or null if Intune does not know it. */
   biosVersion: (deviceId: string, context: LoadContext) => Promise<string | null>;
+  /** Hardware data of one Mac, iPhone or iPad. Only loaded when needed. */
+  appleHardware: (deviceId: string, context: LoadContext) => Promise<AppleHardware>;
   /** Apps of the whole tenant, one entry per version. Like all app data only loaded when needed. */
   detectedApps: () => ResumableList<RawApp>;
   /** Devices of one entry. */
@@ -92,6 +95,7 @@ export function createGraphSource(auth: AuthService, tenantId: string): DataSour
     biosCatalog: loadBiosCatalog,
     appleCatalog: loadAppleCatalog,
     biosVersion: (deviceId, context) => fetchBiosVersion(deviceId, intune(context)),
+    appleHardware: (deviceId, context) => fetchAppleHardware(deviceId, intune(context)),
     detectedApps: () => patient(listDetectedApps()),
     appDevices: (entryId) => patient(listAppDevices(entryId)),
     deviceApps: (deviceId) => patient(listDeviceApps(deviceId)),

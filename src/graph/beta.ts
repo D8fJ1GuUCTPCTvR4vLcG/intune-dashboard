@@ -1,5 +1,7 @@
 // All beta dependencies. v1.0 offers none of these values. Everything else works without them.
 import type { RawApp } from '../domain/apps';
+import type { AppleHardware } from '../domain/platforms';
+import { UNKNOWN } from '../domain/types';
 import { graphGet, graphList, type GraphOptions } from './client';
 import { createPagedLoad, type PagedLoad } from './paged';
 
@@ -13,16 +15,29 @@ export async function fetchSkuNumbers(options: GraphOptions): Promise<Map<string
   return new Map(items.flatMap(({ id, skuNumber }) => (skuNumber ? [[id, skuNumber] as const] : [])));
 }
 
+interface HardwareInformation {
+  systemManagementBIOSVersion?: string | null;
+  productName?: string | null;
+}
+
 /**
- * BIOS version of one device. The documentation only promises real values of hardwareInformation for a
+ * Hardware data of one device. The documentation only promises real values of hardwareInformation for a
  * single device with $select; v1.0 has no such property. DeviceManagementManagedDevices.Read.All is enough.
  */
-export async function fetchBiosVersion(id: string, options: GraphOptions): Promise<string | null> {
-  const { hardwareInformation } = await graphGet<{ hardwareInformation?: { systemManagementBIOSVersion?: string | null } | null }>(
+async function fetchHardware(id: string, options: GraphOptions): Promise<HardwareInformation> {
+  const { hardwareInformation } = await graphGet<{ hardwareInformation?: HardwareInformation | null }>(
     `/beta/deviceManagement/managedDevices/${encodeURIComponent(id)}?$select=hardwareInformation`,
     options,
   );
-  return hardwareInformation?.systemManagementBIOSVersion ?? null;
+  return hardwareInformation ?? {};
+}
+
+export const fetchBiosVersion = async (id: string, options: GraphOptions): Promise<string | null> => (await fetchHardware(id, options)).systemManagementBIOSVersion ?? null;
+
+/** Identifier of a Mac, iPhone or iPad such as "iPad8,12", or an empty text. Intune updates it about once a week. */
+export async function fetchAppleHardware(id: string, options: GraphOptions): Promise<AppleHardware> {
+  const { productName } = await fetchHardware(id, options);
+  return { productName: typeof productName === 'string' ? productName.trim() : UNKNOWN };
 }
 
 /**

@@ -7,7 +7,7 @@ import type { RawAlert } from '../domain/alerts';
 import { toDevice } from '../domain/devices';
 import { createPatchEvaluator } from '../domain/patch';
 import { aggregate, localDay, type Snapshot } from '../domain/snapshots';
-import type { RawDevice, ReleaseCatalog } from '../domain/types';
+import { UNKNOWN, type RawDevice, type ReleaseCatalog } from '../domain/types';
 import { DEMO_ALERTS } from './alerts';
 import { createDemoApps } from './apps';
 import { createDemoBiosReader, demoBiosCatalog, demoLenovo, isDemoLenovo } from './bios';
@@ -164,6 +164,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     biosCatalog: () => Promise.resolve(demoBiosCatalog(now)),
     appleCatalog: loadAppleCatalog,
     biosVersion: (deviceId, { signal }) => readBios(deviceId, signal),
+    appleHardware: () => Promise.resolve({ productName: UNKNOWN }),
     ...createDemoApps(devices.map((device) => device.raw)),
     history: {
       load: async () => {

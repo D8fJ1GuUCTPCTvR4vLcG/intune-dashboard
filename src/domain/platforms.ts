@@ -60,6 +60,14 @@ export const OWNERSHIPS = ['company', 'personal', 'unknown'] as const;
 
 const oneOf = <T extends string>(values: readonly T[], value: string): T | 'unknown' => values.find((item) => item === value) ?? 'unknown';
 
+/** Hardware data of an Apple device, which Intune only returns for one device at a time. */
+export interface AppleHardware {
+  /** Identifier such as "Mac15,3", or UNKNOWN if Intune reports none. */
+  productName: string;
+}
+/** Undefined as long as the device was not read. */
+export type HardwareReading = AppleHardware | 'failed' | undefined;
+
 /** Device with another operating system than Windows. */
 export interface PlatformDevice extends BaseDevice {
   /** Null if no view shows the device. */
