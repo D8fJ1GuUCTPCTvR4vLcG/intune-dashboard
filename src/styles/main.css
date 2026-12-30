@@ -72,7 +72,6 @@ main:focus { outline: none; }
 .demo + .app { --sticky-top: 31px; }
 .header { display: flex; align-items: center; gap: 12px 16px; padding: 18px 0 14px; flex-wrap: wrap; }
 .header h1, .welcome h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-.header h1 small, .welcome h1 small { font-size: 13px; font-weight: 400; color: var(--text-2); letter-spacing: 0; }
 .header .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px 12px; margin-inline-start: auto; }
 .logo { width: 26px; height: 26px; flex: none; }
 .logo .tile-1 { fill: var(--series-1); }

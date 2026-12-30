@@ -20,7 +20,7 @@ function contentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig({
-  base: '/windows-dashboard/',
+  base: '/intune-dashboard/',
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [contentSecurityPolicy()],
   build: { target: 'es2023', sourcemap: false, assetsInlineLimit: 0, chunkSizeWarningLimit: 600 },

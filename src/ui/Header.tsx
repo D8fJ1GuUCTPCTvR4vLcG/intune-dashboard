@@ -80,7 +80,7 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
     <header class="header">
       <Logo />
       <h1>
-        Windows Dashboard <small>(Intune)</small>
+        Intune Dashboard
       </h1>
       {demo ? <span class="badge mock">{t('header.demo')}</span> : <span class="badge live">{t('header.live')}</span>}
       <nav ref={nav} class="nav" aria-label={t('header.nav')}>

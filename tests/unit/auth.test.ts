@@ -47,7 +47,7 @@ describe('admin consent', () => {
   beforeEach(() => (storage = new MemoryStorage()));
 
   it('targets the signed-in tenant and requests read scopes only', () => {
-    const options = { clientId: 'client', redirectUri: 'https://x.test/windows-dashboard/', state: 's' };
+    const options = { clientId: 'client', redirectUri: 'https://x.test/intune-dashboard/', state: 's' };
     const url = new URL(adminConsentUrl({ ...options, tenantId: 'tenant', features: ['core', 'alerts'] }));
     expect(url.pathname).toBe('/tenant/v2.0/adminconsent');
     expect(url.searchParams.get('scope')).toBe(

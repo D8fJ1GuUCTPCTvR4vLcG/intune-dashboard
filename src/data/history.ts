@@ -1,5 +1,6 @@
 import { readSnapshot, type Snapshot } from '../domain/snapshots';
 
+/** Keeps the former name of the app, because browsers would otherwise lose their recorded history. */
 const DATABASE = 'windows-dashboard';
 const STORE = 'snapshots';
 const RETENTION_DAYS = 400;

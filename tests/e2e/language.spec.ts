@@ -162,7 +162,7 @@ for (const { locale, language, format } of BROWSERS) {
     });
 
     test('explains errors in the same language', async ({ page }) => {
-      await page.goto('http://localhost:4174/windows-dashboard/');
+      await page.goto('http://localhost:4174/intune-dashboard/');
       await expect(page.getByRole('alert')).toContainText(t('config.title'));
       await expectOneLanguage(page, language, 'configuration');
 

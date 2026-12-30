@@ -1,5 +1,5 @@
 {
-  "name": "windows-dashboard",
+  "name": "intune-dashboard",
   "private": true,
   "description": "Read-only dashboard for Windows devices managed by Microsoft Intune",
   "license": "SEE LICENSE IN LICENSE",

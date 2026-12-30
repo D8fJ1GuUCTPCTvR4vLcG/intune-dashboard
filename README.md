@@ -1,9 +1,9 @@
-# Windows Dashboard (Intune)
+# Intune Dashboard
 
 A read-only, fully static web app that shows the Windows devices of the signed-in admin's Microsoft Intune tenant: patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
 
-- **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/>
-- **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/?demo=1> (synthetic data, permanently labelled)
+- **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/>
+- **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/?demo=1> (synthetic data, permanently labelled)
 
 There is no backend. The browser talks directly to Microsoft Entra ID and Microsoft Graph. The app sends only `GET` requests to Graph.
 
@@ -99,8 +99,8 @@ Microsoft's sign-in and consent pages use the language that Microsoft selects. T
 |---|---|
 | Supported account types | Accounts in any organizational directory (multi-tenant) |
 | Platform | **Single-page application** (not "Web") |
-| Redirect URI, GitHub Pages | `https://d8fj1guuctpctvr4vlcg.github.io/windows-dashboard/` |
-| Redirect URI, local development | `http://localhost:5173/windows-dashboard/` |
+| Redirect URI, GitHub Pages | `https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/` |
+| Redirect URI, local development | `http://localhost:5173/intune-dashboard/` |
 | Client secret, certificate | none |
 | Implicit grant | both options off |
 | API permissions (Microsoft Graph, delegated) | see [Permissions](#permissions) |
@@ -124,7 +124,7 @@ Requires Node.js 22.12 or later.
 ```sh
 npm ci
 cp .env.example .env.local   # then insert the client ID
-npm run dev                  # http://localhost:5173/windows-dashboard/
+npm run dev                  # http://localhost:5173/intune-dashboard/
 ```
 
 | Command | Purpose |
@@ -310,8 +310,8 @@ The times suggest a limit of about 100 requests per minute for this list. Becaus
 
 To repeat the measurement:
 
-1. Run `npm run dev`, open <http://localhost:5173/windows-dashboard/> and sign in.
-2. Open <http://localhost:5173/windows-dashboard/?measure=full> in the same tab and open the console of the browser. `?measure=1` only compares the first pages.
+1. Run `npm run dev`, open <http://localhost:5173/intune-dashboard/> and sign in.
+2. Open <http://localhost:5173/intune-dashboard/?measure=full> in the same tab and open the console of the browser. `?measure=1` only compares the first pages.
 3. Wait for `measure done`. The lines contain counts, times and header values, but no names, IDs or tokens. `missing` is the number of Windows entries that a variant loses compared with the plain list.
 
 The measurement is part of the development server only, not of the deployed site.

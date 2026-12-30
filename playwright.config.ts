@@ -11,7 +11,7 @@ export default defineConfig({
   // Annotations make failures of the workflow readable without its logs.
   reporter: process.env.CI ? [['line'], ['github']] : 'line',
   // Tests expect German texts. tests/e2e/language.spec.ts sets other languages itself.
-  use: { baseURL: 'http://localhost:4173/windows-dashboard/', locale: 'de-DE', timezoneId: 'Europe/Berlin', trace: 'retain-on-failure' },
+  use: { baseURL: 'http://localhost:4173/intune-dashboard/', locale: 'de-DE', timezoneId: 'Europe/Berlin', trace: 'retain-on-failure' },
   projects: [
     { name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
     { name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
@@ -19,7 +19,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node tests/e2e/server.mjs',
-    url: 'http://localhost:4174/windows-dashboard/',
+    url: 'http://localhost:4174/intune-dashboard/',
     reuseExistingServer: false,
   },
 });

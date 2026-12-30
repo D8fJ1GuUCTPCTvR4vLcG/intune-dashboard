@@ -8,7 +8,7 @@ import type { Message } from './types';
  */
 export const de = {
   // Application
-  'app.pageTitle': '{view} – Windows Dashboard (Intune)',
+  'app.pageTitle': '{view} – Intune Dashboard',
   'app.starting': 'Anwendung wird gestartet …',
   'app.skip': 'Zum Inhalt springen',
   'app.version': 'Version {version}',

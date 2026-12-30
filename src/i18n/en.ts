@@ -3,7 +3,7 @@ import { translation } from './types';
 /** English texts. TypeScript reports missing keys, additional keys and different parameters. */
 export const en = translation({
   // Application
-  'app.pageTitle': '{view} – Windows Dashboard (Intune)',
+  'app.pageTitle': '{view} – Intune Dashboard',
   'app.starting': 'Starting the application…',
   'app.skip': 'Skip to main content',
   'app.version': 'Version {version}',

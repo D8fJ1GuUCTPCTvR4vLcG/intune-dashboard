@@ -13,11 +13,11 @@ test('signs in with PKCE, shows account and tenant, and signs out', async ({ pag
   expect(authorize?.pathname).toBe('/organizations/oauth2/v2.0/authorize');
   expect(authorize?.searchParams.get('prompt')).toBe('select_account');
   expect(authorize?.searchParams.get('code_challenge_method')).toBe('S256');
-  expect(authorize?.searchParams.get('redirect_uri')).toBe('http://localhost:4173/windows-dashboard/');
+  expect(authorize?.searchParams.get('redirect_uri')).toBe('http://localhost:4173/intune-dashboard/');
   const requested = authorize?.searchParams.get('scope')?.split(' ') ?? [];
   expect(requested).toEqual(expect.arrayContaining(CORE));
   expect(requested).not.toContain('SecurityAlert.Read.All');
-  expect(page.url()).toBe('http://localhost:4173/windows-dashboard/');
+  expect(page.url()).toBe('http://localhost:4173/intune-dashboard/');
 
   await page.locator('.account summary').click();
   await expect(page.locator('.account')).toContainText('admin@test.example');
@@ -35,7 +35,7 @@ test('signs in with PKCE, shows account and tenant, and signs out', async ({ pag
 
 test('shows a configuration error without a client ID', async ({ page }) => {
   const problems = watchProblems(page);
-  await page.goto('http://localhost:4174/windows-dashboard/');
+  await page.goto('http://localhost:4174/intune-dashboard/');
   await expect(page.getByRole('alert')).toContainText('Konfigurationsfehler');
   await expect(page.getByRole('button', { name: 'Mit Microsoft anmelden' })).toHaveCount(0);
   expect(problems).toEqual([]);
@@ -52,7 +52,7 @@ for (const [name, description, title] of [
     await expect(page.getByRole('alert')).toContainText(title);
     await page.waitForTimeout(500);
     expect(log.filter(({ url }) => url.pathname.endsWith('/authorize'))).toHaveLength(1);
-    expect(page.url()).toBe('http://localhost:4173/windows-dashboard/');
+    expect(page.url()).toBe('http://localhost:4173/intune-dashboard/');
   });
 }
 

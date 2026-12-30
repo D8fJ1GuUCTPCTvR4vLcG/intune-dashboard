@@ -58,7 +58,7 @@ const Page = ({ children }: { children: ComponentChildren }) => (
       <div class="row">
         <Logo />
         <h1>
-          Windows Dashboard <small>(Intune)</small>
+          Intune Dashboard
         </h1>
         <span class="spacer" />
         <LanguageMenu />
