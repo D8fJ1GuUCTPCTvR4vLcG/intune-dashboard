@@ -98,7 +98,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const apps = useApps(source, onApps && !data.waitingForConsent, selection, isFiltered(state), selected && appsOpen ? selected.id : null);
   const platforms = usePlatforms(source, platform !== null && !data.waitingForConsent, data.companies);
   const onApple = isApple(platform);
-  const apple = useAppleCatalog(source, onApple);
+  const apple = useAppleCatalog(source, onApple || catalogOpen);
   const appleCatalog = apple.data;
   const rated = useMemo(() => (platforms.devices && appleCatalog ? rateDevices(platforms.devices, appleCatalog, localDay(new Date())) : platforms.devices), [platforms.devices, appleCatalog]);
   const platformAll = useMemo(() => (platform && rated?.filter((device) => device.platform === platform)) ?? NO_PLATFORM_DEVICES, [platform, rated]);
@@ -255,7 +255,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
       </div>
       {selected && <DeviceDrawer device={selected} biosItem={isLenovo(selected) ? assessBios(selected, readings.get(selected.id), biosCatalog) : null} bios={bios} apps={apps.devices} appsOpen={appsOpen} onAppsToggle={setAppsOpen} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={closeDevice} />}
       {selectedPlatform?.platform && <PlatformDrawer platform={selectedPlatform.platform} device={selectedPlatform} apple={apple} tenantName={data.tenantName} demo={demo} onClose={() => setSelectedPlatformId(null)} />}
-      {catalogOpen && <CatalogDialog catalog={data.catalog} onClose={() => setCatalogOpen(false)} />}
+      {catalogOpen && <CatalogDialog catalog={data.catalog} apple={apple} appleFirst={onApple} onClose={() => setCatalogOpen(false)} />}
     </>
   );
 }

@@ -496,8 +496,21 @@ export const de = {
   'details.support': 'Support',
   'details.lenovoLink': 'Treiber und BIOS bei Lenovo',
 
-  // Build catalog
-  'catalog.title': 'Windows-Build-Katalog',
+  // Version catalog
+  'catalog.title': 'Versionskatalog',
+  'catalog.apple': 'Apple',
+  'catalog.mac': 'macOS',
+  'catalog.iphone': 'iOS (iPhone)',
+  'catalog.ipad': 'iPadOS (iPad)',
+  'catalog.appleTable': 'Hauptversionen von {system} mit letztem Sicherheitsupdate',
+  'catalog.major': 'Hauptversion',
+  'catalog.lastSecurity': 'Letztes Sicherheitsupdate',
+  'catalog.receives': 'Erhält Sicherheitsupdates',
+  'catalog.receives.yes': 'Ja',
+  'catalog.receives.no': 'Vermutlich nicht (geschätzt)',
+  'catalog.aboutApple': 'Quellen: Versionsdienst und Sicherheitsupdates von Apple, Stand {date}. Die Daten werden mit jeder Bereitstellung der Seite aktualisiert.',
+  'catalog.aboutAppleOutdated': 'Quellen: Versionsdienst und Sicherheitsupdates von Apple, Stand {date} (veraltet). Die Daten werden mit jeder Bereitstellung der Seite aktualisiert.',
+  'catalog.estimate': 'Apple nennt kein Supportende. „Vermutlich nicht“ ist eine Schätzung: Eine Hauptversion erhielt seit mehr als {days} Tagen kein Sicherheitsupdate, eine neuere aber schon.',
   'catalog.about': 'Ordnet Builds den Patchmonaten zu. Quelle: Microsoft Windows Release Health, Stand {date}. Neuester Patch Tuesday: <b>{month}</b>. Die Daten werden mit jeder Bereitstellung der Seite aktualisiert.',
   'catalog.aboutOutdated': 'Ordnet Builds den Patchmonaten zu. Quelle: Microsoft Windows Release Health, Stand {date} (veraltet). Neuester Patch Tuesday: <b>{month}</b>. Die Daten werden mit jeder Bereitstellung der Seite aktualisiert.',
   'catalog.table': 'Windows-Versionen mit neuestem Sicherheitsupdate und Supportende',

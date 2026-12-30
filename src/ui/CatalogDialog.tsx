@@ -1,5 +1,8 @@
+import type { AppleData } from '../data/appleCatalog';
 import { isOutdated } from '../data/releases';
 import type { Loadable } from '../data/useDashboard';
+import { majorsOf, SECURITY_PAUSE_DAYS } from '../domain/appleRating';
+import { APPLE_CLASSES, type AppleCatalog, type AppleClass } from '../domain/appleVersions';
 import { kbUrl } from '../domain/export';
 import { isOver, latestPatchMonth, latestRequired, WINDOWS_10_END } from '../domain/patch';
 import { localDay } from '../domain/snapshots';
@@ -7,7 +10,7 @@ import type { ReleaseCatalog, SupportEnd, WindowsVersion } from '../domain/types
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
 import type { PlainKey } from '../i18n/types';
-import { DataTable, Dialog, Empty, ExternalLink } from './components';
+import { DataTable, Dialog, Empty, ExternalLink, StatusPill } from './components';
 import { supportEndLabel } from './labels';
 
 const RELEASE_TYPES: Record<string, PlainKey> = { B: 'catalog.patchTuesday', OOB: 'catalog.outOfBand' };
@@ -36,13 +39,14 @@ function row(i18n: I18n, version: WindowsVersion, today: string) {
   };
 }
 
-export function CatalogDialog({ catalog, onClose }: { catalog: Loadable<ReleaseCatalog>; onClose: () => void }) {
+function WindowsVersions({ catalog }: { catalog: Loadable<ReleaseCatalog> }) {
   const i18n = useI18n();
   const { t } = i18n;
   const today = localDay(new Date());
   const { data } = catalog;
   return (
-    <Dialog kind="modal" title={t('catalog.title')} onClose={onClose}>
+    <>
+      <h3>{t('nav.windows')}</h3>
       {!data ? (
         <Empty>{catalog.loading ? t('release.loading') : t('release.failed')}</Empty>
       ) : (
@@ -56,6 +60,72 @@ export function CatalogDialog({ catalog, onClose }: { catalog: Loadable<ReleaseC
           <p class="note">{t('catalog.esu', { date: WINDOWS_10_END })}</p>
         </>
       )}
+    </>
+  );
+}
+
+const APPLE_COLUMNS = ['catalog.major', 'field.latestVersion', 'field.released', 'catalog.lastSecurity', 'catalog.receives'] as const satisfies PlainKey[];
+
+/** "macOS 26 Tahoe" or "iOS 26". Until version 12, iPads ran iOS. */
+function majorName(catalog: AppleCatalog, item: AppleClass, major: number): string {
+  if (item === 'mac') return `macOS ${major} ${catalog.systemNames[major] ?? ''}`.trim();
+  return `${item === 'ipad' && major > 12 ? 'iPadOS' : 'iOS'} ${major}`;
+}
+
+function AppleVersions({ apple }: { apple: AppleData }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { data } = apple;
+  if (!data) {
+    return (
+      <>
+        <h3>{t('catalog.apple')}</h3>
+        <Empty>{t(apple.loading ? 'release.loading' : 'apple.missing')}</Empty>
+      </>
+    );
+  }
+  return (
+    <>
+      {APPLE_CLASSES.map((item) => (
+        <section key={item}>
+          <h3>{t(`catalog.${item}`)}</h3>
+          <DataTable
+            label={t('catalog.appleTable', { system: t(`catalog.${item}`) })}
+            columns={APPLE_COLUMNS.map((key) => ({ label: t(key) }))}
+            rows={majorsOf(data, item).map(({ major, latest, lastSecurity, receives }) => ({
+              key: String(major),
+              cells: [
+                <span key="name" class="nowrap">{majorName(data, item, major)}</span>,
+                latest.version,
+                <span key="released" class="nowrap">{i18n.date(latest.date)}</span>,
+                <span key="security" class="nowrap">{i18n.date(lastSecurity)}</span>,
+                <StatusPill key="receives" status={receives ? { label: t('catalog.receives.yes'), tone: 'good' } : { label: t('catalog.receives.no'), tone: 'critical' }} />,
+              ],
+            }))}
+          />
+        </section>
+      ))}
+      <p class="note">{t(isOutdated(data, new Date()) ? 'catalog.aboutAppleOutdated' : 'catalog.aboutApple', { date: i18n.dateTime(data.generatedAt) })}</p>
+      <p class="note">{t('catalog.estimate', { days: SECURITY_PAUSE_DAYS })} {t('apple.securityNote')}</p>
+    </>
+  );
+}
+
+interface CatalogDialogProps {
+  catalog: Loadable<ReleaseCatalog>;
+  apple: AppleData;
+  /** The versions of the open view come first. */
+  appleFirst: boolean;
+  onClose: () => void;
+}
+
+export function CatalogDialog({ catalog, apple, appleFirst, onClose }: CatalogDialogProps) {
+  const { t } = useI18n();
+  return (
+    <Dialog kind="modal" title={t('catalog.title')} onClose={onClose}>
+      {appleFirst && <AppleVersions apple={apple} />}
+      <WindowsVersions catalog={catalog} />
+      {!appleFirst && <AppleVersions apple={apple} />}
     </Dialog>
   );
 }

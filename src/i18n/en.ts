@@ -491,8 +491,21 @@ export const en = translation({
   'details.support': 'Support',
   'details.lenovoLink': 'Drivers and BIOS at Lenovo',
 
-  // Build catalog
-  'catalog.title': 'Windows build catalog',
+  // Version catalog
+  'catalog.title': 'Version catalog',
+  'catalog.apple': 'Apple',
+  'catalog.mac': 'macOS',
+  'catalog.iphone': 'iOS (iPhone)',
+  'catalog.ipad': 'iPadOS (iPad)',
+  'catalog.appleTable': 'Major versions of {system} with their last security update',
+  'catalog.major': 'Major version',
+  'catalog.lastSecurity': 'Last security update',
+  'catalog.receives': 'Receives security updates',
+  'catalog.receives.yes': 'Yes',
+  'catalog.receives.no': 'Probably not (estimated)',
+  'catalog.aboutApple': 'Sources: Apple version service and Apple security releases, as of {date}. The data is updated with every deployment of the site.',
+  'catalog.aboutAppleOutdated': 'Sources: Apple version service and Apple security releases, as of {date} (outdated). The data is updated with every deployment of the site.',
+  'catalog.estimate': 'Apple states no end of support. “Probably not” is an estimate: a major version has received no security update for more than {days} days, although a newer one has.',
   'catalog.about': 'Maps builds to patch months. Source: Microsoft Windows release health, as of {date}. Latest Patch Tuesday: <b>{month}</b>. The data is updated with every deployment of the site.',
   'catalog.aboutOutdated': 'Maps builds to patch months. Source: Microsoft Windows release health, as of {date} (outdated). Latest Patch Tuesday: <b>{month}</b>. The data is updated with every deployment of the site.',
   'catalog.table': 'Windows versions with latest security update and end of servicing',
