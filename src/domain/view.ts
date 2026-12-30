@@ -1,6 +1,7 @@
 // State of the page: view, filters, search, sorting and paging. It lives in the URL fragment, which
 // browsers never send to the web server.
 import { BIOS_STATUSES } from './bios';
+import { COMPLIANCE_STATES, OWNERSHIPS, PLATFORMS, type Platform } from './platforms';
 import { matchesSearch, parseSearch } from './search';
 import { PATCH_LEVELS, THREAT_LEVELS, UNKNOWN, UPDATE_RISK_LEVELS, type Device } from './types';
 
@@ -15,7 +16,10 @@ export type BiosKey = (typeof BIOS_KEYS)[number];
 /** Filters of the apps view only. */
 export const APP_KEYS = ['publisher'] as const;
 export type AppKey = (typeof APP_KEYS)[number];
-export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS, ...APP_KEYS] as const;
+/** Filters of the views for other platforms only. The company and the last check-in are filters of all views. */
+export const PLATFORM_KEYS = ['managed', 'ownership', 'compliance', 'osVersion', 'model'] as const;
+export type PlatformKey = (typeof PLATFORM_KEYS)[number];
+export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS, ...APP_KEYS, ...PLATFORM_KEYS] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 export const SEVERITY_KEYS = ['critical', 'recommended', 'optional', 'unknown'] as const;
@@ -27,6 +31,8 @@ export const BIOS_SORT_KEYS = ['name', 'company', 'user', 'model', 'machine', 's
 export type BiosSortKey = (typeof BIOS_SORT_KEYS)[number];
 export const APP_SORT_KEYS = ['app', 'publisher', 'versions', 'newest', 'share', 'installations'] as const;
 export type AppSortKey = (typeof APP_SORT_KEYS)[number];
+export const PLATFORM_SORT_KEYS = ['name', 'managed', 'ownership', 'compliance', 'osVersion', 'sync', 'model', 'serial'] as const;
+export type PlatformSortKey = (typeof PLATFORM_SORT_KEYS)[number];
 export const PAGE_SIZES = [25, 50, 100, 250] as const;
 
 export interface ViewState extends Record<FilterKey, string[]> {
@@ -37,14 +43,23 @@ export interface ViewState extends Record<FilterKey, string[]> {
   app: string;
   /** Only apps with several versions. */
   several: boolean;
-  sort: SortKey | BiosSortKey | AppSortKey;
+  sort: SortKey | BiosSortKey | AppSortKey | PlatformSortKey;
   descending: boolean;
   page: number;
   size: number;
 }
 
-export const VIEWS = ['overview', 'patches', 'bios', 'apps', 'alerts', 'permissions'] as const;
-export type View = (typeof VIEWS)[number];
+/** Views by what they cover, in the order of the navigation. */
+export const VIEW_GROUPS = [
+  { key: 'windows', views: ['overview', 'patches', 'bios', 'apps'] },
+  { key: 'platforms', views: PLATFORMS },
+  { key: 'tenant', views: ['alerts', 'permissions'] },
+] as const;
+export type View = (typeof VIEW_GROUPS)[number]['views'][number];
+export const VIEWS: readonly View[] = VIEW_GROUPS.flatMap(({ views }): readonly View[] => views);
+
+/** The platform that a view shows, or null for all others. */
+export const platformOfView = (view: View): Platform | null => PLATFORMS.find((platform) => platform === view) ?? null;
 
 export interface Route {
   view: View;
@@ -59,7 +74,7 @@ const MOVED: Record<string, [View, string]> = {
   risk: ['alerts', 'threats'],
 };
 
-const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [], bios: [], severity: [], machine: [] };
+const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [], bios: [], severity: [], machine: [], managed: [], ownership: [], compliance: [], osVersion: [], model: [] };
 
 /** Filters that a click on a tile, chart or alert sets. Company, search, sorting and paging stay. */
 export const noDrillDown = () => ({ ...NO_LISTS, sync: 'any', unsupported: false }) satisfies Partial<ViewState>;
@@ -72,12 +87,19 @@ export const noAppFilters = () => ({ publisher: [], app: '', several: false }) s
 export const noFilters = () => ({ ...noDeviceFilters(), ...noAppFilters() }) satisfies Partial<ViewState>;
 
 /** Views with the same table keep its order and page. */
-export const tableOf = (view: View): 'devices' | 'bios' | 'apps' => (view === 'bios' || view === 'apps' ? view : 'devices');
+export const tableOf = (view: View): 'devices' | 'bios' | 'apps' | 'platform' => (platformOfView(view) ? 'platform' : view === 'bios' || view === 'apps' ? view : 'devices');
+
+/** The state for a link to another view. Only the company carries over to other devices, because the other filters were chosen for these. */
+export function stateForView(target: View, view: View, state: ViewState): ViewState {
+  if (platformOfView(target) !== platformOfView(view)) return { ...defaultState(target), company: state.company, size: state.size };
+  return tableOf(target) === tableOf(view) ? state : { ...state, page: 1 };
+}
 
 const DEFAULT_SORT = {
   devices: { sort: 'risk', descending: true },
   bios: { sort: 'bios', descending: false },
   apps: { sort: 'installations', descending: true },
+  platform: { sort: 'compliance', descending: false },
 } as const;
 
 export const defaultState = (view: View = 'overview'): ViewState => ({
@@ -91,19 +113,23 @@ const TABLE_KEYS: Record<ReturnType<typeof tableOf>, { sort: readonly ViewState[
   devices: { sort: SORT_KEYS, filters: LIST_KEYS },
   bios: { sort: BIOS_SORT_KEYS, filters: [...LIST_KEYS, ...BIOS_KEYS] },
   apps: { sort: APP_SORT_KEYS, filters: [...LIST_KEYS, ...APP_KEYS] },
+  platform: { sort: PLATFORM_SORT_KEYS, filters: ['company', ...PLATFORM_KEYS] },
 };
 const sortKeysOf = (view: View) => TABLE_KEYS[tableOf(view)].sort;
 const filterKeysOf = (view: View) => TABLE_KEYS[tableOf(view)].filters;
 
+/** Filters that restrict devices. Those of other views are always empty. */
+export const DEVICE_KEYS: readonly FilterKey[] = [...LIST_KEYS, ...BIOS_KEYS, ...PLATFORM_KEYS];
+
 /** Whether the devices are restricted. */
 export const isFiltered = (state: ViewState): boolean =>
-  [...LIST_KEYS, ...BIOS_KEYS].some((key) => state[key].length > 0) || state.q.trim() !== '' || state.sync !== 'any' || state.unsupported;
+  DEVICE_KEYS.some((key) => state[key].length > 0) || state.q.trim() !== '' || state.sync !== 'any' || state.unsupported;
 export const filtersApps = (state: ViewState): boolean => state.publisher.length > 0 || state.app.trim() !== '' || state.several;
 
 export const toggle = (list: readonly string[], value: string): string[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
-const CAN_BE_UNKNOWN: readonly FilterKey[] = [...SNAPSHOT_KEYS, ...APP_KEYS];
+const CAN_BE_UNKNOWN: readonly FilterKey[] = [...SNAPSHOT_KEYS, ...APP_KEYS, 'managed', 'osVersion', 'model'];
 
 const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   status: PATCH_LEVELS,
@@ -111,6 +137,8 @@ const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   threat: THREAT_LEVELS,
   bios: BIOS_STATUSES,
   severity: SEVERITY_KEYS,
+  ownership: OWNERSHIPS,
+  compliance: COMPLIANCE_STATES,
 };
 
 /** Values that older versions wrote in German. Their links and stored snapshots still have to work. */
@@ -142,7 +170,7 @@ export function parseHash(hash: string): Route {
   state.q = params.get('q') ?? '';
   const sync = params.get('sync');
   if (sync === 'stale' || sync === 'active') state.sync = sync;
-  state.unsupported = params.get('unsupported') === '1';
+  state.unsupported = !platformOfView(view) && params.get('unsupported') === '1';
   if (view === 'apps') {
     state.app = params.get('app') ?? '';
     state.several = params.get('several') === '1';
@@ -163,7 +191,7 @@ export function formatHash(view: View, state: ViewState): string {
   if ([...params].some(([key, value]) => fromLegacy(key as FilterKey, value) !== value)) params.set(FORMAT_KEY, FORMAT);
   if (state.q) params.set('q', state.q);
   if (state.sync !== 'any') params.set('sync', state.sync);
-  if (state.unsupported) params.set('unsupported', '1');
+  if (state.unsupported && !platformOfView(view)) params.set('unsupported', '1');
   if (view === 'apps') {
     if (state.app) params.set('app', state.app);
     if (state.several) params.set('several', '1');
@@ -245,7 +273,7 @@ export function filterOptions(devices: readonly Device[], state: ViewState, key:
 export function countValues(values: readonly string[], selected: readonly string[], key: FilterKey, compare: Compare): [string, number][] {
   const counts = new Map(selected.map((value) => [value, 0]));
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  const direction = key === 'version' || key === 'build' ? -1 : 1;
+  const direction = key === 'version' || key === 'build' || key === 'osVersion' ? -1 : 1;
   return [...counts].sort(([a], [b]) => Number(a === UNKNOWN) - Number(b === UNKNOWN) || direction * compare(a, b));
 }
 
@@ -263,8 +291,8 @@ const SORT_VALUE: Record<SortKey, (device: Device) => string | number | null> = 
 export const sortDevices = (devices: readonly Device[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>, compare: Compare): Device[] =>
   sortItems(devices, SORT_VALUE[sort as SortKey], descending, (device) => device.name, compare);
 
-/** Missing values come last in both directions. Equal values are ordered by name. */
-export function sortItems<T>(items: readonly T[], valueOf: (item: T) => string | number | null, descending: boolean, nameOf: (item: T) => string, compare: Compare): T[] {
+/** Missing values come last in both directions. Equal values are ordered by `tie`, if given, and then by name. */
+export function sortItems<T>(items: readonly T[], valueOf: (item: T) => string | number | null, descending: boolean, nameOf: (item: T) => string, compare: Compare, tie?: (a: T, b: T) => number): T[] {
   const factor = descending ? -1 : 1;
   return items
     .map((item) => ({ item, value: valueOf(item) }))
@@ -275,7 +303,7 @@ export function sortItems<T>(items: readonly T[], valueOf: (item: T) => string |
         const order = typeof a.value === 'number' && typeof b.value === 'number' ? a.value - b.value : compare(String(a.value), String(b.value));
         if (order !== 0) return order * factor;
       }
-      return compare(nameOf(a.item), nameOf(b.item));
+      return (tie?.(a.item, b.item) ?? 0) || compare(nameOf(a.item), nameOf(b.item));
     })
     .map(({ item }) => item);
 }

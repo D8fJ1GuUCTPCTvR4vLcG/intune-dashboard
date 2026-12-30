@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Account } from '../auth/service';
 import type { DashboardData } from '../data/useDashboard';
-import { formatHash, tableOf, VIEWS, type View, type ViewState } from '../domain/view';
+import { formatHash, stateForView, VIEW_GROUPS, type View, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { usePopup } from './components';
 import { Icon } from './icons';
@@ -84,16 +84,25 @@ export function Header({ data, account, view, state, onCatalog, onSignOut }: Hea
       </h1>
       {demo ? <span class="badge mock">{t('header.demo')}</span> : <span class="badge live">{t('header.live')}</span>}
       <nav ref={nav} class="nav" aria-label={t('header.nav')}>
-        {VIEWS.filter((item) => !demo || item !== 'permissions').map((item) => (
-          <a key={item} href={formatHash(item, tableOf(item) === tableOf(view) ? state : { ...state, page: 1 })} aria-current={item === view ? 'page' : undefined}>
-            {t(`view.${item}`)}
-            {item === 'alerts' && openAlerts > 0 && (
-              <span class="count-badge" title={t('header.openAlerts.hint', { count: openAlerts })}>
-                <span aria-hidden="true">{i18n.number(openAlerts)}</span>
-                <span class="sr-only">{t('header.openAlerts', { count: openAlerts })}</span>
-              </span>
-            )}
-          </a>
+        {VIEW_GROUPS.map((group) => (
+          <div key={group.key} class="group" role="group" aria-labelledby={`nav-${group.key}`}>
+            <span id={`nav-${group.key}`}>{t(`nav.${group.key}`)}</span>
+            <div>
+              {group.views
+                .filter((item) => !demo || item !== 'permissions')
+                .map((item) => (
+                  <a key={item} href={formatHash(item, stateForView(item, view, state))} aria-current={item === view ? 'page' : undefined}>
+                    {t(`view.${item}`)}
+                    {item === 'alerts' && openAlerts > 0 && (
+                      <span class="count-badge" title={t('header.openAlerts.hint', { count: openAlerts })}>
+                        <span aria-hidden="true">{i18n.number(openAlerts)}</span>
+                        <span class="sr-only">{t('header.openAlerts', { count: openAlerts })}</span>
+                      </span>
+                    )}
+                  </a>
+                ))}
+            </div>
+          </div>
         ))}
       </nav>
       <div class="actions">

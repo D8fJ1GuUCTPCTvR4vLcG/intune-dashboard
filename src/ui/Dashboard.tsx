@@ -7,10 +7,13 @@ import type { DataSource } from '../data/source';
 import { useApps } from '../data/useApps';
 import { useBios } from '../data/useBios';
 import { useDashboard } from '../data/useDashboard';
+import { usePlatforms } from '../data/usePlatforms';
 import { assessBios, isLenovo } from '../domain/bios';
 import { biosMatches, biosOptions, filterBios, sortBios } from '../domain/biosView';
+import { filterPlatform, platformOptions, sortPlatform } from '../domain/platformView';
+import type { PlatformDevice } from '../domain/platforms';
 import type { Device } from '../domain/types';
-import { filterDevices, filterKey, filterOptions, formatHash, isFiltered, parseHash, sortDevices, type FilterKey, type SnapshotKey } from '../domain/view';
+import { filterDevices, filterKey, filterOptions, formatHash, isFiltered, parseHash, platformOfView, PLATFORM_KEYS, sortDevices, type FilterKey, type PlatformKey, type SnapshotKey, type View } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { PlainKey } from '../i18n/types';
 import { AppsView } from './AppsView';
@@ -18,11 +21,12 @@ import { BiosView } from './BiosView';
 import { CatalogDialog } from './CatalogDialog';
 import { Card, Empty, ProblemMessage, Skeletons, Throttled, type HandlersFor } from './components';
 import { DeviceDrawer } from './DeviceDrawer';
-import { exportBios, exportDevices } from './download';
+import { exportBios, exportDevices, exportPlatform } from './download';
 import { FilterBar, type ExportFormat, type OptionsOf, type Update } from './FilterBar';
 import { Header } from './Header';
 import { Overview } from './Overview';
 import { PermissionsView } from './PermissionsView';
+import { PlatformDrawer, PlatformView } from './PlatformView';
 import { SecurityView } from './SecurityView';
 import { Footer } from './Shell';
 import { UpdatesView } from './UpdatesView';
@@ -46,7 +50,17 @@ function useRoute() {
 }
 
 const MORE_FILTERS: FilterKey[] = ['version', 'build', 'manufacturer'];
+const NO_PLATFORM_DEVICES: PlatformDevice[] = [];
+
 const MORE_BIOS_FILTERS: FilterKey[] = ['machine', 'bios', 'severity', 'version', 'build'];
+
+/** Says which devices the view covers. */
+function Scope({ view }: { view: View }) {
+  const { t } = useI18n();
+  const platform = platformOfView(view);
+  if (view === 'permissions') return null;
+  return <p class="note">{platform ? t('scope.platform', { platform: t(`view.${platform}`) }) : t(view === 'alerts' ? 'scope.alerts' : 'scope.windows')}</p>;
+}
 
 export function Dashboard({ source, auth, consented }: { source: DataSource; auth: AuthService | null; consented: Feature[] }) {
   const data = useDashboard(source, consented);
@@ -62,6 +76,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const i18n = useI18n();
   const { t, compare } = i18n;
   const demo = auth === null;
+  const platform = platformOfView(view);
 
   const all = data.devices.data;
   const key = filterKey(view, state);
@@ -77,6 +92,10 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const onApps = view === 'apps';
   const selection = useMemo(() => devices.map((device) => device.id), [devices]);
   const apps = useApps(source, onApps && !data.waitingForConsent, selection, isFiltered(state), selected && appsOpen ? selected.id : null);
+  const platforms = usePlatforms(source, platform !== null && !data.waitingForConsent, data.companies);
+  const platformAll = useMemo(() => (platform && platforms.devices?.filter((device) => device.platform === platform)) ?? NO_PLATFORM_DEVICES, [platform, platforms.devices]);
+  const platformItems = useMemo(() => filterPlatform(platformAll, filters), [platformAll, filters]);
+  const [selectedPlatform, setSelectedPlatform] = useState<PlatformDevice | null>(null);
   const biosCatalog = bios.catalog.data;
   const biosAll = useMemo(() => (onBios ? lenovo.map((device) => assessBios(device, readings.get(device.id), biosCatalog)) : []), [onBios, lenovo, readings, biosCatalog]);
   const biosItems = useMemo(() => filterBios(biosAll, filters), [biosAll, filters]);
@@ -87,6 +106,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         : filterOptions(onBios ? biosMatches(biosAll, filters) : (all ?? []), filters, name as SnapshotKey, compare),
     [all, onBios, biosAll, filters, compare],
   );
+  const platformOptionsOf = useCallback<OptionsOf>((name) => platformOptions(platformAll, filters, name as PlatformKey | 'company', compare), [platformAll, filters, compare]);
 
   useLayoutEffect(() => {
     document.title = t('app.pageTitle', { view: t(`view.${view}`) });
@@ -101,11 +121,13 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
 
   const { refresh: refreshDevices } = data;
   const { reset: resetBios } = bios;
+  const { reload: reloadPlatforms } = platforms;
   // App data stays, because Intune updates it once a day at most. The apps view has its own action.
   const refresh = useCallback(() => {
     resetBios();
+    reloadPlatforms();
     refreshDevices();
-  }, [resetBios, refreshDevices]);
+  }, [resetBios, reloadPlatforms, refreshDevices]);
   const report = useCallback((error: unknown) => setNotice(authMessage(classifyAuthError(error)).text), []);
   const handlers = useCallback<HandlersFor>(
     (feature) => ({
@@ -117,13 +139,15 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
     [auth, refresh, report],
   );
 
-  const exportContext = { state, tenantName: data.tenantName, refreshedAt: data.refreshedAt, demo, i18n };
+  // The devices of the other platforms are loaded on their own.
+  const refreshedAt = platform ? platforms.list.shown.loadedAt : data.refreshedAt;
+  const exportContext = { state, tenantName: data.tenantName, refreshedAt, demo, i18n };
   const watchExport = (done: Promise<void>) => void done.catch(() => setNotice('exportMenu.failed'));
   const onExport = (format: ExportFormat) =>
     watchExport(onBios ? exportBios(format, sortBios(biosItems, state, compare), biosCatalog, exportContext) : exportDevices(format, sortDevices(devices, state, compare), exportContext));
 
   const catalog = data.catalog.data;
-  const onDashboard = view !== 'permissions';
+  const onWindows = view !== 'permissions' && !platform;
   const needsDevices = view === 'overview' || view === 'patches' || onBios;
 
   return (
@@ -144,9 +168,13 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         </div>
       )}
       <div class="app">
-        <Header data={{ ...data, refresh }} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
-        {all && onDashboard && !onApps && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
+        <Header data={{ ...data, refreshedAt, refresh }} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
+        {all && onWindows && !onApps && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
+        {platform && platformAll.length > 0 && (
+          <FilterBar platform more={PLATFORM_KEYS} optionsOf={platformOptionsOf} state={state} update={update} results={platformItems.length} onExport={(format) => watchExport(exportPlatform(format, platform, sortPlatform(platformItems, state, compare), platforms.list.shown.complete, exportContext))} />
+        )}
         <main id="main" tabIndex={-1}>
+          <Scope view={view} />
           {notice && (
             <div class="banner" role="alert">
               {t(notice)}
@@ -157,18 +185,18 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
               {t('app.waitingForConsent')}
             </div>
           )}
-          {data.throttledUntil !== null && data.devices.loading && (
+          {data.throttledUntil !== null && data.devices.loading && !platform && (
             <div class="banner">
               <Throttled until={data.throttledUntil} />
             </div>
           )}
-          {all && data.companies.problem && onDashboard && (
+          {all && data.companies.problem && onWindows && (
             <details class="banner">
               <summary>{t('app.companiesLimited', { reason: t(data.companies.problem.title) })}</summary>
               <ProblemMessage problem={data.companies.problem} handlers={handlers('company')} />
             </details>
           )}
-          {data.devices.problem && onDashboard && (
+          {data.devices.problem && onWindows && (
             <Card title={all ? t('app.refreshFailed') : t('field.devices')}>
               <ProblemMessage problem={data.devices.problem} handlers={handlers('core')} />
             </Card>
@@ -189,6 +217,9 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
             <BiosView bios={bios} all={biosAll} items={biosItems} filters={filters} state={state} update={update} handlers={{ ...handlers('core'), retry: bios.retry }} onSelect={setSelected} />
           )}
           {onApps && <AppsView apps={apps} all={all} devices={devices} moreFilters={MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} handlers={handlers('core')} exportContext={exportContext} watchExport={watchExport} onSelect={setSelected} />}
+          {platform && (
+            <PlatformView key={platform} platform={platform} data={platforms} all={platformAll} devices={platformItems} filters={filters} state={state} update={update} handlers={handlers} onSelect={setSelectedPlatform} />
+          )}
           {view === 'alerts' && (
             <SecurityView data={data} devices={devices} threatDevices={filterDevices(all ?? [], { ...state, threat: [] })} state={state} update={update} handlers={handlers} onSelect={setSelected} />
           )}
@@ -206,10 +237,11 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
           </span>
           {onBios && biosCatalog && <span>{t(isOutdated(biosCatalog, new Date()) ? 'bios.catalogDateOutdated' : 'bios.catalogDate', { date: i18n.dateTime(biosCatalog.generatedAt) })}</span>}
           {data.skus.problem && <span>{t('app.editionUnavailable')}</span>}
-          {data.refreshedAt && <span>{t('app.deviceData', { date: i18n.dateTime(data.refreshedAt) })}</span>}
+          {refreshedAt && <span>{t('app.deviceData', { date: i18n.dateTime(refreshedAt) })}</span>}
         </Footer>
       </div>
       {selected && <DeviceDrawer device={selected} biosItem={isLenovo(selected) ? assessBios(selected, readings.get(selected.id), biosCatalog) : null} bios={bios} apps={apps.devices} appsOpen={appsOpen} onAppsToggle={setAppsOpen} alerts={data.alerts.data} tenantName={data.tenantName} demo={demo} onClose={closeDevice} />}
+      {selectedPlatform?.platform && <PlatformDrawer platform={selectedPlatform.platform} device={selectedPlatform} tenantName={data.tenantName} demo={demo} onClose={() => setSelectedPlatform(null)} />}
       {catalogOpen && <CatalogDialog catalog={data.catalog} onClose={() => setCatalogOpen(false)} />}
     </>
   );

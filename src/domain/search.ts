@@ -5,7 +5,7 @@ import { UNKNOWN, type Device } from './types';
 
 /** Finds devices with a missing value. The words of all languages always work, so that a shared search keeps its result. */
 const UNKNOWN_WORDS = inEveryLanguage('value.unknown').join(' ').toLowerCase();
-const known = (value: string) => value || UNKNOWN_WORDS;
+export const known = (value: string) => value || UNKNOWN_WORDS;
 
 const FIELDS = {
   name: (d: Device) => known(d.name),
@@ -18,13 +18,11 @@ const FIELDS = {
   model: (d: Device) => `${known(d.manufacturer)} ${known(d.model)}`,
 } as const;
 
-export type SearchField = keyof typeof FIELDS;
-const FIELD_NAMES = Object.keys(FIELDS) as SearchField[];
-
-/** Names before the colon. Those of all languages are accepted, whatever language is active. */
-const ALIASES = new Map<string, SearchField>(
-  FIELD_NAMES.flatMap((field) => inEveryLanguage(`searchField.${field}`).flatMap((names) => names.split(' ').map((name) => [name, field] as const))),
-);
+/** Fields of devices with another operating system. They exist in addition to those of Windows devices. */
+export type PlatformField = 'managed' | 'ownership' | 'compliance';
+export type SearchField = keyof typeof FIELDS | PlatformField;
+/** Words without a field do not search here, because "int" would find every device that Intune manages. */
+const ONLY_BY_NAME: ReadonlySet<SearchField> = new Set<PlatformField>(['managed', 'ownership', 'compliance']);
 
 export interface SearchTerm {
   value: string;
@@ -32,7 +30,7 @@ export interface SearchTerm {
   negate: boolean;
 }
 
-export function parseSearch(query: string, aliases: ReadonlyMap<string, SearchField> = ALIASES): SearchTerm[] {
+function parseTerms(query: string, aliases: ReadonlyMap<string, SearchField>): SearchTerm[] {
   const terms: SearchTerm[] = [];
   for (const match of query.matchAll(/(-?)(?:([\p{L}\d_]+):)?(?:"([^"]*)"?|(\S+))/gu)) {
     const qualifier = match[2]?.toLowerCase();
@@ -46,7 +44,7 @@ export function parseSearch(query: string, aliases: ReadonlyMap<string, SearchFi
 }
 
 /** The same syntax for lists without named fields. */
-export const parseWords = (query: string): SearchTerm[] => parseSearch(query, new Map());
+export const parseWords = (query: string): SearchTerm[] => parseTerms(query, new Map());
 
 /** Whether the terms occur in any of the texts. */
 export function matchesWords(texts: readonly string[], terms: readonly SearchTerm[]): boolean {
@@ -55,22 +53,33 @@ export function matchesWords(texts: readonly string[], terms: readonly SearchTer
   return terms.every(({ value, negate }) => text.includes(value) !== negate);
 }
 
-const cache = new WeakMap<Device, Record<SearchField, string>>();
-
-function searchText(device: Device): Record<SearchField, string> {
-  let text = cache.get(device);
-  if (!text) {
-    text = Object.fromEntries(FIELD_NAMES.map((field) => [field, FIELDS[field](device).toLowerCase()])) as Record<SearchField, string>;
-    cache.set(device, text);
-  }
-  return text;
+/** Search in items with named fields. The text of an item is only put together once. */
+export function createSearch<T extends object>(fields: Partial<Record<SearchField, (item: T) => string>>) {
+  const names = Object.keys(fields) as SearchField[];
+  const general = names.filter((name) => !ONLY_BY_NAME.has(name));
+  // Names before the colon. Those of all languages are accepted, whatever language is active.
+  const aliases = new Map(names.flatMap((field) => inEveryLanguage(`searchField.${field}`).flatMap((words) => words.split(' ').map((word) => [word, field] as const))));
+  const cache = new WeakMap<T, Map<SearchField, string>>();
+  const textOf = (item: T) => {
+    let text = cache.get(item);
+    if (!text) {
+      text = new Map(names.map((name) => [name, fields[name]?.(item).toLowerCase() ?? '']));
+      cache.set(item, text);
+    }
+    return text;
+  };
+  return {
+    parse: (query: string): SearchTerm[] => parseTerms(query, aliases),
+    matches: (item: T, terms: readonly SearchTerm[]): boolean => {
+      if (terms.length === 0) return true;
+      const text = textOf(item);
+      return terms.every(({ value, field, negate }) => (field ? !!text.get(field)?.includes(value) : general.some((name) => text.get(name)?.includes(value))) !== negate);
+    },
+  };
 }
 
-export function matchesSearch(device: Device, terms: readonly SearchTerm[]): boolean {
-  if (terms.length === 0) return true;
-  const text = searchText(device);
-  return terms.every(({ value, field, negate }) => (field ? text[field].includes(value) : FIELD_NAMES.some((name) => text[name].includes(value))) !== negate);
-}
+/** Search in Windows devices. */
+export const { parse: parseSearch, matches: matchesSearch } = createSearch<Device>(FIELDS);
 
 export interface TextSegment {
   text: string;
@@ -79,7 +88,7 @@ export interface TextSegment {
 
 /** Splits a text into matching and other parts. A term with a field only marks its own field. */
 export function highlight(text: string, terms: readonly SearchTerm[], field: SearchField): TextSegment[] {
-  const needles = terms.filter((term) => !term.negate && (!term.field || term.field === field)).map((term) => term.value);
+  const needles = terms.filter((term) => !term.negate && (term.field ? term.field === field : !ONLY_BY_NAME.has(field))).map((term) => term.value);
   const lower = text.toLowerCase();
   // Lower case can change the length of a few characters, so positions would no longer fit.
   if (needles.length === 0 || lower.length !== text.length) return [{ text, match: false }];

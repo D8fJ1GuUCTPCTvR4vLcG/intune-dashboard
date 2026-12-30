@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { APP_KEYS, BIOS_KEYS, isFiltered, LIST_KEYS, noAppFilters, noDeviceFilters, type FilterKey, type ViewState } from '../domain/view';
+import { APP_KEYS, DEVICE_KEYS, isFiltered, noAppFilters, noDeviceFilters, type FilterKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
 import { usePopup } from './components';
@@ -286,7 +286,7 @@ function Chip({ label, value, onRemove }: { label: string; value?: string; onRem
 export function Chips({ of, state, update }: { of: 'devices' | 'apps'; state: ViewState; update: Update }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const keys: readonly FilterKey[] = of === 'apps' ? APP_KEYS : [...LIST_KEYS, ...BIOS_KEYS];
+  const keys: readonly FilterKey[] = of === 'apps' ? APP_KEYS : DEVICE_KEYS;
   const chips: ComponentChildren[] = keys.flatMap((key) =>
     state[key].map((value) => (
       <Chip key={`${key}:${value}`} label={t(FILTER_LABELS[key])} value={filterValueLabel(i18n, key, value)} onRemove={() => update({ [key]: state[key].filter((item) => item !== value) })} />
@@ -331,10 +331,25 @@ export const CompanyPicker = ({ optionsOf, state, update }: Omit<FiltersProps, '
   return <MultiSelect name="company" optionsOf={optionsOf} state={state} update={update} picker={t('filter.allCompanies')} />;
 };
 
-export function MoreFilters({ more, optionsOf, state, update }: FiltersProps) {
+/** Filter for the last check-in. */
+function CheckInFilter({ state, update }: Pick<FiltersProps, 'state' | 'update'>) {
+  const { t } = useI18n();
+  return (
+    <label class="btn check-in">
+      {t('field.lastSync')}
+      <select value={state.sync} onChange={(event) => update({ sync: event.currentTarget.value as ViewState['sync'] })}>
+        <option value="any">{t('filter.unrestricted')}</option>
+        <option value="active">{t('filter.recent')}</option>
+        <option value="stale">{t('filter.stale')}</option>
+      </select>
+    </label>
+  );
+}
+
+export function MoreFilters({ more, checkIn = false, optionsOf, state, update }: FiltersProps & { checkIn?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const active = more.reduce((sum, key) => sum + state[key].length, 0);
+  const active = more.reduce((sum, key) => sum + state[key].length, checkIn && state.sync !== 'any' ? 1 : 0);
   return (
     <>
       <button type="button" class="btn" aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}>
@@ -345,17 +360,20 @@ export function MoreFilters({ more, optionsOf, state, update }: FiltersProps) {
         {more.map((key) => (
           <MultiSelect key={key} name={key} optionsOf={optionsOf} state={state} update={update} />
         ))}
+        {checkIn && <CheckInFilter state={state} update={update} />}
       </div>
     </>
   );
 }
 
 interface FilterBarProps extends FiltersProps {
+  /** The views for other platforms have other fields to search in, and a filter for the last check-in. */
+  platform?: boolean;
   results: number;
   onExport: (format: ExportFormat) => void;
 }
 
-export function FilterBar({ more, optionsOf, state, update, results, onExport }: FilterBarProps) {
+export function FilterBar({ more, platform = false, optionsOf, state, update, results, onExport }: FilterBarProps) {
   const { t, rich } = useI18n();
   return (
     <div class="filterbar" role="search" aria-label={t('filter.label')}>
@@ -364,11 +382,11 @@ export function FilterBar({ more, optionsOf, state, update, results, onExport }:
         value={state.q}
         results={results}
         label={t('search.label')}
-        placeholder={t('search.placeholder')}
-        help={[rich('search.help.words'), rich('search.help.fields'), rich('search.help.phrase')]}
+        placeholder={t(platform ? 'search.platform.placeholder' : 'search.placeholder')}
+        help={platform ? [rich('search.platform.words'), rich('search.platform.fields'), rich('search.platform.phrase')] : [rich('search.help.words'), rich('search.help.fields'), rich('search.help.phrase')]}
         onSearch={(q) => update({ q })}
       />
-      <MoreFilters more={more} optionsOf={optionsOf} state={state} update={update} />
+      <MoreFilters more={more} checkIn={platform} optionsOf={optionsOf} state={state} update={update} />
       <ShareButton />
       <ExportMenu text={t('exportMenu.selection', { count: results })} disabled={results === 0} onExport={onExport} />
       {isFiltered(state) && <Chips of="devices" state={state} update={update} />}

@@ -54,12 +54,14 @@ export function managedByOf(agent: string | null | undefined): string {
 export const COMPLIANCE_STATES = ['noncompliant', 'error', 'conflict', 'inGracePeriod', 'unknown', 'configManager', 'compliant'] as const;
 export const OWNERSHIPS = ['company', 'personal', 'unknown'] as const;
 
-const oneOf = (values: readonly string[], value: string) => (values.includes(value) ? value : 'unknown');
+const oneOf = <T extends string>(values: readonly T[], value: string): T | 'unknown' => values.find((item) => item === value) ?? 'unknown';
 
 /** Device with another operating system than Windows. */
 export interface PlatformDevice extends BaseDevice {
   /** Null if no view shows the device. */
   platform: Platform | null;
+  compliance: (typeof COMPLIANCE_STATES)[number];
+  ownership: (typeof OWNERSHIPS)[number];
   /** As sent by Graph, or UNKNOWN. */
   os: string;
   /** Key of MANAGED_BY, another value of Graph, or UNKNOWN. */

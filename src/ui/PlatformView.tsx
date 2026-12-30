@@ -1,0 +1,207 @@
+import type { ComponentChildren } from 'preact';
+import { useMemo } from 'preact/hooks';
+import type { PlatformsData } from '../data/usePlatforms';
+import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, type PlatformKpis } from '../domain/platformView';
+import { unassigned, type Platform, type PlatformDevice } from '../domain/platforms';
+import { STALE_DAYS } from '../domain/risk';
+import type { SearchField } from '../domain/search';
+import { noDrillDown, toggle, type PlatformSortKey, type ViewState } from '../domain/view';
+import { useI18n } from '../i18n/context';
+import { BarCard } from './charts';
+import { Card, Dialog, Empty, ExternalLink, Highlight, ProblemMessage, StatusPill, type HandlersFor } from './components';
+import { Facts, intuneUrl } from './DeviceDrawer';
+import { SyncCell } from './DeviceTable';
+import type { Update } from './FilterBar';
+import { Tile } from './Kpis';
+import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, type Tone } from './labels';
+import { ListProgress } from './ListProgress';
+import { ItemTable, type ItemColumn } from './table';
+
+function Tiles({ platform, kpis, state, update }: { platform: string; kpis: PlatformKpis; state: ViewState; update: Update }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const only = (list: readonly string[], value: string) => list.length === 1 && list[0] === value;
+  const tile = (label: string, tone: Tone | undefined, count: number, pressed: boolean, patch: Partial<ViewState>) => (
+    <Tile label={label} {...(tone ? { tone } : {})} value={i18n.number(count)} foot={t('platform.share', { share: i18n.share(count, kpis.total), count: kpis.total })} pressed={pressed} onClick={() => update(patch)} />
+  );
+  const complianceTile = (value: 'compliant' | 'noncompliant') => {
+    const { label, tone } = complianceStatus(i18n, value);
+    const pressed = only(state.compliance, value);
+    return tile(label, tone, kpis[value], pressed, { compliance: pressed ? [] : [value] });
+  };
+  const personal = only(state.ownership, 'personal');
+  const stale = state.sync === 'stale';
+  return (
+    <div class="grid-kpi even" role="group" aria-label={t('kpi.label')}>
+      <Tile label={t('platform.devices', { platform })} value={i18n.number(kpis.total)} foot={t('platform.total.foot')} onClick={() => update(noDrillDown())} />
+      {complianceTile('compliant')}
+      {complianceTile('noncompliant')}
+      {tile(t('kpi.stale', { days: STALE_DAYS }), 'warning', kpis.stale, stale, { sync: stale ? 'any' : 'stale' })}
+      {tile(t('platform.personal'), undefined, kpis.personal, personal, { ownership: personal ? [] : ['personal'] })}
+    </div>
+  );
+}
+
+function PlatformTable({ platform, devices, state, update, onSelect }: { platform: Platform; devices: PlatformDevice[]; state: ViewState; update: Update; onSelect: (device: PlatformDevice) => void }) {
+  const i18n = useI18n();
+  const { t, compare } = i18n;
+  const { sort, descending } = state;
+  const sorted = useMemo(() => sortPlatform(devices, { sort, descending }, compare), [devices, sort, descending, compare]);
+  const terms = useMemo(() => platformSearch.parse(state.q), [state.q]);
+  const name = t(`view.${platform}`);
+  const mark = (text: string, field: SearchField) => <Highlight text={text} terms={terms} field={field} />;
+  const columns: ItemColumn<PlatformDevice, PlatformSortKey>[] = [
+    { key: 'name', label: 'field.device', cell: (device) => mark(orUnknown(i18n, device.name), 'name') },
+    { key: 'managed', label: 'field.managedBy', cell: (device) => mark(managedByLabel(i18n, device.managedBy), 'managed') },
+    { key: 'ownership', label: 'field.ownership', cell: (device) => mark(ownershipLabel(i18n, device.ownership), 'ownership') },
+    {
+      key: 'compliance',
+      label: 'field.compliance',
+      cell: (device) => {
+        const status = complianceStatus(i18n, device.compliance);
+        return <StatusPill status={status} label={mark(status.label, 'compliance')} />;
+      },
+    },
+    { key: 'osVersion', label: 'field.osVersion', descendingFirst: true, cell: (device) => mark(orUnknown(i18n, device.osVersion), 'build') },
+    { key: 'sync', label: 'field.lastSync', descendingFirst: true, cell: (device) => <SyncCell device={device} />, title: (device) => i18n.dateTime(device.lastSync) },
+    { key: 'model', label: 'field.model', cell: (device) => mark(orUnknown(i18n, device.model), 'model') },
+    {
+      key: 'serial',
+      label: 'field.serialNumber',
+      cell: (device) => (device.serialNumber ? mark(device.serialNumber, 'serial') : <span class="muted">{t('value.notAvailable')}</span>),
+      title: (device) => (device.serialNumber ? undefined : t(`platform.serial.${platform}`)),
+    },
+  ];
+  return (
+    <Card title={t('platform.devices', { platform: name })} sub={<span role="status">{t('devices.hits', { count: devices.length })}</span>} id="devices">
+      {devices.length === 0 ? (
+        <Empty>{t('devices.noMatch')}</Empty>
+      ) : (
+        <ItemTable items={sorted} columns={columns} keyOf={(device) => device.id} label={t('platform.table', { platform: name })} compact state={state} update={update} onSelect={onSelect} />
+      )}
+      <p class="note">{t(`platform.serial.${platform}`)}</p>
+    </Card>
+  );
+}
+
+/** Versions that are visible before the user asks for all. */
+const SHOWN_VERSIONS = 12;
+
+interface PlatformViewProps {
+  platform: Platform;
+  data: PlatformsData;
+  /** All loaded devices of this platform. */
+  all: PlatformDevice[];
+  /** Devices that match the filters. */
+  devices: PlatformDevice[];
+  /** The state without sorting and paging, which do not change any figure. */
+  filters: ViewState;
+  state: ViewState;
+  update: Update;
+  handlers: HandlersFor;
+  onSelect: (device: PlatformDevice) => void;
+}
+
+export function PlatformView({ platform, data, all, devices, filters, state, update, handlers, onSelect }: PlatformViewProps) {
+  const i18n = useI18n();
+  const { t, compare } = i18n;
+  const name = t(`view.${platform}`);
+  const { list, companiesProblem } = data;
+  const { received } = list;
+  // Each element ignores the filters that it sets itself, so that its other values stay visible.
+  const kpis = useMemo(() => platformKpis(filterPlatform(all, { ...filters, compliance: [], ownership: [], sync: 'any' })), [all, filters]);
+  const versions = useMemo(() => platformOptions(all, filters, 'osVersion', compare), [all, filters, compare]);
+  const others = useMemo(() => unassigned(data.devices ?? []), [data.devices]);
+  return (
+    <>
+      <ListProgress
+        list={list}
+        handlers={handlers('core')}
+        texts={{
+          loading: t('platform.loading'),
+          loaded: t('platform.loaded', { count: received }),
+          cancelled: t('platform.cancelled', { count: received }),
+          partial: t('apps.partial'),
+          old: (loadedAt) => t('apps.oldList', { date: i18n.dateTime(loadedAt) }),
+          failed: t('platform.failed'),
+          stopped: t('platform.stopped'),
+          kept: t('platform.kept', { count: received }),
+        }}
+      />
+      {data.companiesLoading && (
+        <p class="note" role="status">
+          {t('platform.companiesLoading')}
+        </p>
+      )}
+      {companiesProblem && all.length > 0 && (
+        <details class="banner">
+          <summary>{t('app.companiesLimited', { reason: t(companiesProblem.title) })}</summary>
+          <ProblemMessage problem={companiesProblem} handlers={{ ...handlers('company'), retry: data.retryCompanies }} />
+        </details>
+      )}
+      {others.length > 0 && (
+        <div class="banner" role="status">
+          {t('platform.unassigned', { count: others.reduce((sum, [, count]) => sum + count, 0), systems: others.map(([os, count]) => `${orUnknown(i18n, os)} (${i18n.number(count)})`).join(', ') })}
+        </div>
+      )}
+      {all.length === 0 && list.shown.complete && (
+        <Card title={t('platform.devices', { platform: name })}>
+          <Empty>{t('platform.none', { platform: name })}</Empty>
+        </Card>
+      )}
+      {all.length > 0 && (
+        <>
+          <Tiles platform={name} kpis={kpis} state={state} update={update} />
+          <BarCard
+            title={t('platform.versions', { platform: name })}
+            label={t('platform.versions.label', { platform: name })}
+            column={t('field.version')}
+            bars={versions.map(([key, count]) => ({ key, name: orUnknown(i18n, key), count }))}
+            total={versions.reduce((sum, [, count]) => sum + count, 0)}
+            selected={state.osVersion}
+            onToggle={(key) => update({ osVersion: toggle(state.osVersion, key) })}
+            shown={SHOWN_VERSIONS}
+          />
+          <PlatformTable platform={platform} devices={devices} state={state} update={update} onSelect={onSelect} />
+        </>
+      )}
+    </>
+  );
+}
+
+interface PlatformDrawerProps {
+  platform: Platform;
+  device: PlatformDevice;
+  tenantName: string | null;
+  demo: boolean;
+  onClose: () => void;
+}
+
+/** Details of a device. Patch level, BIOS, update risk and apps are only known for Windows. */
+export function PlatformDrawer({ platform, device, tenantName, demo, onClose }: PlatformDrawerProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const facts: [string, ComponentChildren][] = [
+    [t('field.managedBy'), managedByLabel(i18n, device.managedBy)],
+    [t('field.ownership'), ownershipLabel(i18n, device.ownership)],
+    [t('field.compliance'), <StatusPill key="compliance" status={complianceStatus(i18n, device.compliance)} />],
+    [t('field.osVersion'), orUnknown(i18n, device.osVersion)],
+    [t('field.lastSync'), device.lastSync ? <span class={device.stale ? 'alarm' : ''}>{`${i18n.dateTime(device.lastSync)} (${i18n.relative(device.lastSync)})`}</span> : t('value.never')],
+    [t('field.model'), orUnknown(i18n, device.model)],
+    [t('field.serialNumber'), device.serialNumber || t('value.notAvailable')],
+    [t('field.primaryUser'), [device.user, device.upn].filter(Boolean).join(' · ') || t('value.noPrimaryUser')],
+    [t('field.company'), <>{orUnknown(i18n, device.company)} <span class="muted small">({t(`companySource.${device.companySource}`)})</span></>],
+    [t('field.manufacturer'), orUnknown(i18n, device.manufacturer)],
+    [t('field.os'), orUnknown(i18n, device.os)],
+    [t('field.tenant'), tenantName ?? '–'],
+    [t('field.intuneDeviceId'), device.id],
+  ];
+  if (!demo) facts.push([t('details.management'), <ExternalLink key="intune" href={intuneUrl(device.id)}>{t('details.intuneLink')}</ExternalLink>]);
+  return (
+    <Dialog kind="drawer" title={orUnknown(i18n, device.name)} onClose={onClose}>
+      <h3>{t('platform.properties')}</h3>
+      <Facts facts={facts} />
+      {!device.serialNumber && <p class="note">{t(`platform.serial.${platform}`)}</p>}
+    </Dialog>
+  );
+}

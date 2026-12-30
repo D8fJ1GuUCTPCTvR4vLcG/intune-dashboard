@@ -1,0 +1,95 @@
+// Filters, search, sorting and figures of the views for macOS, iOS/iPadOS and Android.
+import { inEveryLanguage } from '../i18n/languages';
+import { compareOsVersions, COMPLIANCE_STATES, MANAGED_BY, type PlatformDevice } from './platforms';
+import { createSearch, known } from './search';
+import { UNKNOWN } from './types';
+import { countValues, listMatcher, PLATFORM_KEYS, sortItems, type Compare, type PlatformKey, type PlatformSortKey, type ViewState } from './view';
+
+type ListKey = 'company' | PlatformKey;
+
+const VALUE: Record<ListKey, (device: PlatformDevice) => string> = {
+  company: (device) => device.company,
+  managed: (device) => device.managedBy,
+  ownership: (device) => device.ownership,
+  compliance: (device) => device.compliance,
+  osVersion: (device) => device.osVersion,
+  model: (device) => device.model,
+};
+
+/** Every value is found by its names in all languages and by the value of Graph. */
+const namesOf = (names: string[], value: string) => [...names, value].join(' ');
+
+/** Search with the same syntax as for Windows devices, in the fields that exist here. */
+export const platformSearch = createSearch<PlatformDevice>({
+  name: (device) => known(device.name),
+  user: (device) => `${device.user} ${device.upn}`,
+  company: (device) => known(device.company),
+  build: (device) => known(device.osVersion),
+  serial: (device) => device.serialNumber,
+  model: (device) => `${known(device.manufacturer)} ${known(device.model)}`,
+  managed: ({ managedBy }) => {
+    const name = MANAGED_BY.find((key) => key === managedBy);
+    return name ? namesOf(inEveryLanguage(`managedBy.${name}`), '') : known(managedBy);
+  },
+  ownership: ({ ownership }) => namesOf(inEveryLanguage(`ownership.${ownership}`), ownership),
+  compliance: ({ compliance }) => namesOf(inEveryLanguage(`compliance.${compliance}`), compliance),
+});
+
+export function filterPlatform(devices: readonly PlatformDevice[], state: ViewState): PlatformDevice[] {
+  const inLists = listMatcher<ListKey, PlatformDevice>(['company', ...PLATFORM_KEYS], VALUE, state);
+  const terms = platformSearch.parse(state.q);
+  return devices.filter((device) => inLists(device) && (state.sync === 'any' || (state.sync === 'stale') === device.stale) && platformSearch.matches(device, terms));
+}
+
+const rankOf = (compliance: string) => (COMPLIANCE_STATES as readonly string[]).indexOf(compliance);
+
+/** Options of a filter with counts that respect all other filters. */
+export const platformOptions = (devices: readonly PlatformDevice[], state: ViewState, key: ListKey, compare: Compare): [string, number][] =>
+  countValues(
+    filterPlatform(devices, { ...state, [key]: [] }).map(VALUE[key]),
+    state[key],
+    key,
+    key === 'osVersion' ? compareOsVersions : key === 'compliance' ? (a, b) => rankOf(a) - rankOf(b) : compare,
+  );
+
+/** Devices that never checked in come first. */
+const lastSeen = ({ lastSync }: PlatformDevice) => (lastSync === null ? -Infinity : Date.parse(lastSync));
+const longestAgoFirst = (a: PlatformDevice, b: PlatformDevice) => {
+  const [first, second] = [lastSeen(a), lastSeen(b)];
+  return first === second ? 0 : first - second;
+};
+
+/** The most urgent compliance state comes first. Equal values are ordered by the time since the last check-in. */
+export function sortPlatform(devices: readonly PlatformDevice[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>, compare: Compare): PlatformDevice[] {
+  const versions = sort === 'osVersion' ? new Map([...new Set(devices.map((device) => device.osVersion))].sort(compareOsVersions).map((version, index) => [version, index])) : null;
+  const values: Record<PlatformSortKey, (device: PlatformDevice) => string | number | null> = {
+    name: (device) => device.name || null,
+    managed: (device) => device.managedBy || null,
+    ownership: (device) => device.ownership,
+    compliance: (device) => rankOf(device.compliance),
+    osVersion: (device) => (device.osVersion === UNKNOWN ? null : (versions?.get(device.osVersion) ?? null)),
+    sync: (device) => (device.lastSync === null ? null : Date.parse(device.lastSync)),
+    model: (device) => device.model || null,
+    serial: (device) => device.serialNumber || null,
+  };
+  return sortItems(devices, values[sort as PlatformSortKey], descending, (device) => device.name, compare, sort === 'compliance' ? longestAgoFirst : undefined);
+}
+
+export interface PlatformKpis {
+  total: number;
+  compliant: number;
+  noncompliant: number;
+  stale: number;
+  personal: number;
+}
+
+export function platformKpis(devices: readonly PlatformDevice[]): PlatformKpis {
+  const count = (test: (device: PlatformDevice) => boolean) => devices.filter(test).length;
+  return {
+    total: devices.length,
+    compliant: count((device) => device.compliance === 'compliant'),
+    noncompliant: count((device) => device.compliance === 'noncompliant'),
+    stale: count((device) => device.stale),
+    personal: count((device) => device.ownership === 'personal'),
+  };
+}

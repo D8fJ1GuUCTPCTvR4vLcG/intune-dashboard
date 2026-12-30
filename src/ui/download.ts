@@ -1,14 +1,15 @@
 import type { App, AppVersion } from '../domain/apps';
 import { lenovoSupportUrl, type BiosCatalog, type DeviceBios } from '../domain/bios';
 import { severityOf } from '../domain/biosView';
-import { appDeviceExportColumns, appExportColumns, basisOf, biosExportColumns, exportColumns, exportRows, toCsv, type AppDeviceRow, type AppsScope, type Cell, type ExportLabels } from '../domain/export';
+import { appDeviceExportColumns, appExportColumns, basisOf, biosExportColumns, exportColumns, exportRows, platformExportColumns, toCsv, type AppDeviceRow, type AppsScope, type Cell, type ExportLabels } from '../domain/export';
+import type { Platform, PlatformDevice } from '../domain/platforms';
 import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
 import { FILTER_KEYS, isFiltered, noAppFilters, noDeviceFilters, type ViewState } from '../domain/view';
 import type { I18n } from '../i18n/i18n';
 import type { PlainKey } from '../i18n/types';
 import type { ExportFormat } from './FilterBar';
-import { biosSeverityStatus, biosStatusOf, complianceStatus, FILTER_LABELS, filterValueLabel, orNotSpecified, orUnknown, osLabel, ownershipLabel, patchStatus, threatStatus, updateRiskStatus, versionLabelOf } from './labels';
+import { biosSeverityStatus, biosStatusOf, complianceStatus, FILTER_LABELS, filterValueLabel, managedByLabel, orNotSpecified, orUnknown, osLabel, ownershipLabel, patchStatus, threatStatus, updateRiskStatus, versionLabelOf } from './labels';
 
 const labelsOf = (i18n: I18n): ExportLabels => ({
   known: (value) => orUnknown(i18n, value),
@@ -67,6 +68,24 @@ export function exportDevices(format: ExportFormat, devices: readonly Device[], 
     [t('about.risk'), t('about.risk.text')],
   ]);
   return save(format, t('export.fileDevices'), exportRows(devices, columns), columns.map((column) => column.width), about, 'export.sheetDevices', context);
+}
+
+/** The devices are expected to be filtered and sorted. */
+export function exportPlatform(format: ExportFormat, platform: Platform, devices: readonly PlatformDevice[], complete: boolean, context: ExportContext): Promise<void> {
+  const { i18n } = context;
+  const { t } = i18n;
+  const columns = platformExportColumns(i18n, {
+    known: (value) => orUnknown(i18n, value),
+    managedBy: (device) => managedByLabel(i18n, device.managedBy),
+    ownership: (device) => ownershipLabel(i18n, device.ownership),
+    compliance: (device) => complianceStatus(i18n, device.compliance).label,
+  });
+  const about = describe(context, ['field.devices', devices.length], [
+    [t('about.platform'), t(`view.${platform}`)],
+    ...(complete ? [] : ([[t('about.incomplete'), t('apps.partial')]] as [string, string][])),
+    [t('field.serialNumber'), t(`platform.serial.${platform}`)],
+  ]);
+  return save(format, t('export.filePlatform', { platform }), exportRows(devices, columns), columns.map((column) => column.width), about, 'export.sheetDevices', context);
 }
 
 export function exportBios(format: ExportFormat, items: readonly DeviceBios[], catalog: BiosCatalog | null, context: ExportContext): Promise<void> {

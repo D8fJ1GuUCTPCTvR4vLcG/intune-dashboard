@@ -3,6 +3,7 @@ import type { I18n } from '../i18n/i18n';
 import type { App, AppVersion } from './apps';
 import { ageInDays, biosName, type DeviceBios } from './bios';
 import { csvCell } from './csv';
+import type { PlatformDevice } from './platforms';
 import type { Device } from './types';
 
 export type Cell = string | number | null;
@@ -65,6 +66,29 @@ export const exportColumns = ({ t, text }: Texts, labels: ExportLabels, tenant: 
   { header: t('field.manufacturer'), width: 16, value: (d) => labels.known(d.manufacturer) },
   { header: t('field.model'), width: 22, value: (d) => labels.known(d.model) },
   { header: t('field.ownership'), width: 13, value: labels.ownership },
+  { header: t('field.intuneDeviceId'), width: 38, value: (d) => d.id },
+];
+
+export interface PlatformExportLabels {
+  known: (value: string) => string;
+  managedBy: (device: PlatformDevice) => string;
+  ownership: (device: PlatformDevice) => string;
+  compliance: (device: PlatformDevice) => string;
+}
+
+/** The columns of the table in the same order, followed by the details. */
+export const platformExportColumns = ({ t }: Texts, labels: PlatformExportLabels): Column<PlatformDevice>[] => [
+  { header: t('field.device'), width: 22, value: (d) => labels.known(d.name) },
+  { header: t('field.managedBy'), width: 18, value: labels.managedBy },
+  { header: t('field.ownership'), width: 13, value: labels.ownership },
+  { header: t('field.compliance'), width: 16, value: labels.compliance },
+  { header: t('field.osVersion'), width: 22, value: (d) => labels.known(d.osVersion) },
+  { header: t('field.lastSync'), width: 22, value: (d) => d.lastSync ?? t('value.never') },
+  { header: t('field.model'), width: 22, value: (d) => labels.known(d.model) },
+  { header: t('field.serialNumber'), width: 18, value: (d) => d.serialNumber || t('value.notAvailable') },
+  { header: t('field.primaryUser'), width: 30, value: (d) => d.upn || d.user },
+  { header: t('field.company'), width: 22, value: (d) => labels.known(d.company) },
+  { header: t('field.manufacturer'), width: 16, value: (d) => labels.known(d.manufacturer) },
   { header: t('field.intuneDeviceId'), width: 38, value: (d) => d.id },
 ];
 

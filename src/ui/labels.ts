@@ -3,6 +3,7 @@ import { DEMO_ALERTS } from '../demo/alerts';
 import type { BiosStatus } from '../domain/bios';
 import { NO_MACHINE_TYPE } from '../domain/biosView';
 import { versionName } from '../domain/patch';
+import { MANAGED_BY } from '../domain/platforms';
 import { UNKNOWN, type AlertSeverity, type Device, type OsFamily, type PatchLevel, type SecurityAlert, type SupportEnd, type ThreatLevel, type UpdateRiskLevel } from '../domain/types';
 import { UNKNOWN_MONTH, type FilterKey, type SeverityKey } from '../domain/view';
 import type { I18n } from '../i18n/i18n';
@@ -58,6 +59,12 @@ export function threatStateLabel({ t }: I18n, value: string): string {
 
 export const ownershipLabel = ({ t }: I18n, value: string): string => t(value === 'company' || value === 'personal' ? `ownership.${value}` : 'ownership.unknown');
 
+/** Name in the Intune admin center, or the value of Graph if there is none. */
+export function managedByLabel(i18n: I18n, value: string): string {
+  const key = MANAGED_BY.find((item) => item === value);
+  return key ? i18n.t(`managedBy.${key}`) : orUnknown(i18n, value);
+}
+
 /** Titles come from Microsoft and stay as they are. Only the demo has titles of its own. */
 export function alertTitle({ t }: I18n, { title }: Pick<SecurityAlert, 'title'>): string {
   const demo = DEMO_ALERTS.find((key) => key === title);
@@ -78,6 +85,11 @@ export const FILTER_LABELS: Record<FilterKey, PlainKey> = {
   severity: 'field.biosSeverity',
   machine: 'field.machineType',
   publisher: 'field.publisher',
+  managed: 'field.managedBy',
+  ownership: 'field.ownership',
+  compliance: 'field.compliance',
+  osVersion: 'field.osVersion',
+  model: 'field.model',
 };
 
 /** Version or publisher of an app. Intune often states none. */
@@ -111,6 +123,12 @@ export function filterValueLabel(i18n: I18n, key: FilterKey, value: string): str
       return biosSeverityStatus(i18n, value as SeverityKey).label;
     case 'machine':
       return value === NO_MACHINE_TYPE ? i18n.t('filter.noMachineType') : value;
+    case 'managed':
+      return managedByLabel(i18n, value);
+    case 'ownership':
+      return ownershipLabel(i18n, value);
+    case 'compliance':
+      return complianceStatus(i18n, value).label;
     case 'publisher':
       return orNotSpecified(i18n, value);
     case 'month':

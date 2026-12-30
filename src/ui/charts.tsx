@@ -50,65 +50,106 @@ interface ChartProps {
   update: Update;
 }
 
-export function VersionCard({ kpis, state, update }: ChartProps) {
+interface BarCardProps {
+  title: string;
+  /** Name of the chart and of its table. */
+  label: string;
+  column: string;
+  /** In the order in which they appear. The short name is used where space is scarce. */
+  bars: { key: string; name: string; short?: string; count: number }[];
+  total: number;
+  selected: readonly string[];
+  onToggle: (key: string) => void;
+  /** Bars that are shown before the user asks for all. */
+  shown?: number;
+}
+
+/** Horizontal bars with the number of devices, which set a filter. */
+export function BarCard({ title, label, column, bars, total, selected, onToggle, shown = Infinity }: BarCardProps) {
   const i18n = useI18n();
   const { t } = i18n;
-  const axis = ticks(Math.max(0, ...kpis.versions.map((item) => item.count)));
+  const [all, setAll] = useState(false);
+  const axis = ticks(Math.max(0, ...bars.map((item) => item.count)));
   const top = axis.at(-1) ?? 1;
   return (
     <Card
-      title={t('chart.versions')}
+      title={title}
       sub={t('chart.barHint')}
       table={
         <DataTable
-          label={t('chart.versions.label')}
-          columns={[{ label: t('field.version') }, { label: t('field.devices'), number: true }, { label: t('field.share'), number: true }]}
-          rows={kpis.versions.map(({ key, count }) => ({ key, cells: [versionKeyLabel(i18n, key), i18n.number(count), i18n.share(count, kpis.total)] }))}
+          label={label}
+          columns={[{ label: column }, { label: t('field.devices'), number: true }, { label: t('field.share'), number: true }]}
+          rows={bars.map(({ key, name, count }) => ({ key, cells: [name, i18n.number(count), i18n.share(count, total)] }))}
         />
       }
     >
-      {kpis.total === 0 ? (
+      {total === 0 ? (
         <NoDevices />
       ) : (
-        <div class="vbars" role="group" aria-label={t('chart.versions.label')}>
-          <div class="lines" aria-hidden="true">
-            {axis.map((tick) => (
-              <span key={tick} style={{ left: `${(tick / top) * 100}%` }}>
-                <i>{i18n.number(tick)}</i>
-              </span>
-            ))}
-          </div>
-          {kpis.versions.map(({ key, count }) => {
-            const name = versionKeyLabel(i18n, key);
-            const selected = state.version.includes(key);
-            return (
-              <button
-                key={key}
-                type="button"
-                class={`vbar${state.version.length > 0 && !selected ? ' dim' : ''}`}
-                aria-pressed={selected}
-                aria-label={t('chart.bar', { name, count, share: i18n.share(count, kpis.total) })}
-                onClick={() => update({ version: toggle(state.version, key) })}
-              >
-                <span class="name">{name.replace(t('details.windows'), 'Win')}</span>
-                <span class="plot">
-                  <span class="bar" style={{ width: `${(count / top) * 100}%` }} />
-                  <small>{i18n.number(count)}</small>
+        <>
+          <div class="vbars" role="group" aria-label={label}>
+            <div class="lines" aria-hidden="true">
+              {axis.map((tick) => (
+                <span key={tick} style={{ left: `${(tick / top) * 100}%` }}>
+                  <i>{i18n.number(tick)}</i>
                 </span>
-                <Tip title={name}>
-                  <span>
-                    {t('field.devices')} <b>{i18n.number(count)}</b>
+              ))}
+            </div>
+            {bars.slice(0, all ? undefined : shown).map(({ key, name, short = name, count }) => {
+              const pressed = selected.includes(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  class={`vbar${selected.length > 0 && !pressed ? ' dim' : ''}`}
+                  aria-pressed={pressed}
+                  aria-label={t('chart.bar', { name, count, share: i18n.share(count, total) })}
+                  onClick={() => onToggle(key)}
+                >
+                  <span class="name">{short}</span>
+                  <span class="plot">
+                    <span class="bar" style={{ width: `${(count / top) * 100}%` }} />
+                    <small>{i18n.number(count)}</small>
                   </span>
-                  <span>
-                    {t('field.share')} <b>{i18n.share(count, kpis.total)}</b>
-                  </span>
-                </Tip>
-              </button>
-            );
-          })}
-        </div>
+                  <Tip title={name}>
+                    <span>
+                      {t('field.devices')} <b>{i18n.number(count)}</b>
+                    </span>
+                    <span>
+                      {t('field.share')} <b>{i18n.share(count, total)}</b>
+                    </span>
+                  </Tip>
+                </button>
+              );
+            })}
+          </div>
+          {bars.length > shown && (
+            <button type="button" class="linkbtn" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? t('action.showLess') : t('action.showAll', { number: bars.length })}
+            </button>
+          )}
+        </>
       )}
     </Card>
+  );
+}
+
+export function VersionCard({ kpis, state, update }: ChartProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  return (
+    <BarCard
+      title={t('chart.versions')}
+      label={t('chart.versions.label')}
+      column={t('field.version')}
+      bars={kpis.versions.map(({ key, count }) => {
+        const name = versionKeyLabel(i18n, key);
+        return { key, name, short: name.replace(t('details.windows'), 'Win'), count };
+      })}
+      total={kpis.total}
+      selected={state.version}
+      onToggle={(key) => update({ version: toggle(state.version, key) })}
+    />
   );
 }
 

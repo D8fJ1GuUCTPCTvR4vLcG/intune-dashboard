@@ -81,7 +81,7 @@ export function DataTable({ label, columns, rows }: { label: string; columns: Ta
   );
 }
 
-export const StatusPill = ({ status, label = status.label }: { status: Status; label?: string }) => (
+export const StatusPill = ({ status, label = status.label }: { status: Status; label?: ComponentChildren }) => (
   <span class="pill">
     <StatusIcon tone={status.tone} />
     {label}

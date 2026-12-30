@@ -21,9 +21,9 @@ const RELEASE_PAGES: Record<string, string> = {
   'Windows 10': 'https://learn.microsoft.com/windows/release-health/release-information',
 };
 
-const intuneUrl = (id: string) => `https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/${encodeURIComponent(id)}`;
+export const intuneUrl = (id: string) => `https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/${encodeURIComponent(id)}`;
 
-const Facts = ({ facts }: { facts: [string, ComponentChildren][] }) => (
+export const Facts = ({ facts }: { facts: [string, ComponentChildren][] }) => (
   <dl class="kv">
     {facts.map(([label, value]) => (
       <>

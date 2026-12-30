@@ -32,7 +32,8 @@ export interface DashboardData {
   alerts: Loadable<SecurityAlert[]>;
   alertsTruncated: boolean;
   catalog: Loadable<ReleaseCatalog>;
-  companies: Loadable<unknown>;
+  /** Companies of the primary users of Windows devices. */
+  companies: Loadable<Map<string, string>>;
   skus: Loadable<unknown>;
   history: Loadable<Snapshot[]>;
   tenantName: string | null;
