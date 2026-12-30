@@ -1,6 +1,7 @@
 // Synthetic data for the demo mode. Companies, users and devices are fictitious; only the Windows
 // release catalog is real. Nothing here is used after a real sign-in.
 import type { DataSource } from '../data/source';
+import { loadAppleCatalog } from '../data/appleCatalog';
 import { loadReleaseCatalog } from '../data/releases';
 import type { RawAlert } from '../domain/alerts';
 import { toDevice } from '../domain/devices';
@@ -161,6 +162,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     companies: () => Promise.resolve(new Map([...companies, ...platforms.companies])),
     alerts: () => Promise.resolve({ items: alerts, truncated: false }),
     biosCatalog: () => Promise.resolve(demoBiosCatalog(now)),
+    appleCatalog: loadAppleCatalog,
     biosVersion: (deviceId, { signal }) => readBios(deviceId, signal),
     ...createDemoApps(devices.map((device) => device.raw)),
     history: {

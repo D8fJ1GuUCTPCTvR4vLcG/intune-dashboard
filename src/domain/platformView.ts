@@ -1,5 +1,6 @@
 // Filters, search, sorting and figures of the views for macOS, iOS/iPadOS and Android.
 import { inEveryLanguage } from '../i18n/languages';
+import { latestFor, VERSION_STATUSES } from './appleRating';
 import { compareOsVersions, COMPLIANCE_STATES, MANAGED_BY, type PlatformDevice } from './platforms';
 import { createSearch, known } from './search';
 import { UNKNOWN } from './types';
@@ -61,7 +62,9 @@ const longestAgoFirst = (a: PlatformDevice, b: PlatformDevice) => {
 
 /** The most urgent compliance state comes first. Equal values are ordered by the time since the last check-in. */
 export function sortPlatform(devices: readonly PlatformDevice[], { sort, descending }: Pick<ViewState, 'sort' | 'descending'>, compare: Compare): PlatformDevice[] {
-  const versions = sort === 'osVersion' ? new Map([...new Set(devices.map((device) => device.osVersion))].sort(compareOsVersions).map((version, index) => [version, index])) : null;
+  const ranked = (version: (device: PlatformDevice) => string) => new Map([...new Set(devices.map(version))].sort(compareOsVersions).map((value, index) => [value, index]));
+  const latestOf = ({ rating }: PlatformDevice) => (rating && latestFor(rating)?.version) ?? UNKNOWN;
+  const versions = sort === 'osVersion' ? ranked((device) => device.osVersion) : sort === 'latestVersion' ? ranked(latestOf) : null;
   const values: Record<PlatformSortKey, (device: PlatformDevice) => string | number | null> = {
     name: (device) => device.name || null,
     managed: (device) => device.managedBy || null,
@@ -71,6 +74,9 @@ export function sortPlatform(devices: readonly PlatformDevice[], { sort, descend
     sync: (device) => (device.lastSync === null ? null : Date.parse(device.lastSync)),
     model: (device) => device.model || null,
     serial: (device) => device.serialNumber || null,
+    versionStatus: ({ rating }) => (rating ? VERSION_STATUSES.indexOf(rating.status) : null),
+    latestVersion: (device) => (latestOf(device) === UNKNOWN ? null : (versions?.get(latestOf(device)) ?? null)),
+    behind: ({ rating }) => (rating?.behind === 'none' ? 0 : (rating?.behindDays ?? null)),
   };
   return sortItems(devices, values[sort as PlatformSortKey], descending, (device) => device.name, compare, sort === 'compliance' ? longestAgoFirst : undefined);
 }

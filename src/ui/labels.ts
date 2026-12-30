@@ -1,5 +1,6 @@
 // Names and status colours of values with a fixed meaning.
 import { DEMO_ALERTS } from '../demo/alerts';
+import type { VersionStatus } from '../domain/appleRating';
 import type { BiosStatus } from '../domain/bios';
 import { NO_MACHINE_TYPE } from '../domain/biosView';
 import { versionName } from '../domain/patch';
@@ -31,6 +32,10 @@ export const alertSeverityStatus = ({ t }: I18n, severity: AlertSeverity): Statu
 
 const BIOS_TONES: Record<BiosStatus, Tone> = { current: 'good', outdated: 'critical', incomparable: 'warning', notInCatalog: 'neutral', noData: 'neutral', failed: 'serious' };
 export const biosStatusOf = ({ t }: I18n, status: BiosStatus): Status => ({ label: t(`biosStatus.${status}`), tone: BIOS_TONES[status] });
+
+const VERSION_TONES: Record<VersionStatus, Tone> = { current: 'good', latestOfMajor: 'warning', outdated: 'serious', unsupported: 'critical', notAssessable: 'neutral' };
+/** Rating of a macOS, iOS or iPadOS version. */
+export const versionStatusOf = ({ t }: I18n, status: VersionStatus): Status => ({ label: t(`versionStatus.${status}`), tone: VERSION_TONES[status] });
 
 const BIOS_SEVERITY_TONES: Record<SeverityKey, Tone> = { critical: 'critical', recommended: 'warning', optional: 'info', unknown: 'neutral' };
 /** Severity of a BIOS update as stated by Lenovo. */

@@ -42,7 +42,7 @@ it('contains no German words in the English dictionary', () => {
 
 describe('source code', () => {
   /** Product names, queries, link attributes, messages for developers and the word that links of older versions contain. */
-  const ALLOWED = new Set(['Intune Dashboard', 'Windows', "operatingSystem eq 'Windows'", 'createdDateTime ge', 'id in (', 'noopener noreferrer', 'BIOS data: HTTP', 'Release data: HTTP', 'Unbekannt']);
+  const ALLOWED = new Set(['Intune Dashboard', 'Windows', "operatingSystem eq 'Windows'", 'createdDateTime ge', 'id in (', 'noopener noreferrer', 'BIOS data: HTTP', 'Apple data: HTTP', 'Release data: HTTP', 'Unbekannt']);
   /** The dictionaries themselves, names in the demo that stand for data from an API, tools for developers, and the XML of workbooks. */
   const IGNORED_FILES = /[\\/]i18n[\\/]|[\\/]demo[\\/]|[\\/]dev[\\/]|xlsx\.ts$/;
   const ATTRIBUTES = new Set(['title', 'aria-label', 'aria-valuetext', 'placeholder', 'alt', 'label', 'sub', 'foot', 'picker']);

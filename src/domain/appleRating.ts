@@ -4,7 +4,7 @@ import type { MessageRef } from '../i18n/types';
 import { compareVersions as compareParts } from './apps';
 import type { AppleCatalog, AppleClass, AppleRelease } from './appleVersions';
 import { ageInDays } from './bios';
-import type { PlatformDevice } from './platforms';
+import { isApple, type PlatformDevice } from './platforms';
 
 /** The most urgent status first. */
 export const VERSION_STATUSES = ['unsupported', 'outdated', 'latestOfMajor', 'current', 'notAssessable'] as const;
@@ -176,6 +176,12 @@ export function createAppleRater(catalog: AppleCatalog, today: string): (device:
     known.set(key, rating);
     return rating;
   };
+}
+
+/** Adds the rating to the Apple devices. */
+export function rateDevices(devices: readonly PlatformDevice[], catalog: AppleCatalog, today: string): PlatformDevice[] {
+  const rate = createAppleRater(catalog, today);
+  return devices.map((device) => (isApple(device.platform) ? { ...device, rating: rate(device) } : device));
 }
 
 /** Version to compare the device with: the newest one for its model, or for its class if the model is unknown. */

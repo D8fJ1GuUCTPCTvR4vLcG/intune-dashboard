@@ -1,10 +1,14 @@
-// Devices with macOS, iOS/iPadOS and Android. The app knows no release data for them, so it never rates a version.
+// Devices with macOS, iOS/iPadOS and Android. Versions are rated for Apple devices only, see appleRating.ts. The app knows no
+// release data for Android, so it never rates its versions.
+import type { AppleRating } from './appleRating';
 import { compareVersions } from './apps';
 import { toBaseDevice, type DeviceContext } from './devices';
 import { UNKNOWN, type BaseDevice, type RawDevice } from './types';
 
 export const PLATFORMS = ['macos', 'ios', 'android'] as const;
 export type Platform = (typeof PLATFORMS)[number];
+export type ApplePlatform = Exclude<Platform, 'android'>;
+export const isApple = (platform: Platform | null): platform is ApplePlatform => platform === 'macos' || platform === 'ios';
 
 /**
  * Beginning of the operating system names of each platform. Microsoft documents no complete list, so further names
@@ -68,6 +72,8 @@ export interface PlatformDevice extends BaseDevice {
   managedBy: string;
   /** As sent by Graph, or UNKNOWN. */
   osVersion: string;
+  /** Only for Apple devices, and only once the release data is loaded. */
+  rating?: AppleRating;
 }
 
 /** Null for Windows devices, which have views of their own. */

@@ -1,7 +1,7 @@
 // State of the page: view, filters, search, sorting and paging. It lives in the URL fragment, which
 // browsers never send to the web server.
 import { BIOS_STATUSES } from './bios';
-import { COMPLIANCE_STATES, OWNERSHIPS, PLATFORMS, type Platform } from './platforms';
+import { COMPLIANCE_STATES, isApple, OWNERSHIPS, PLATFORMS, type Platform } from './platforms';
 import { matchesSearch, parseSearch } from './search';
 import { PATCH_LEVELS, THREAT_LEVELS, UNKNOWN, UPDATE_RISK_LEVELS, type Device } from './types';
 
@@ -32,7 +32,9 @@ export type BiosSortKey = (typeof BIOS_SORT_KEYS)[number];
 export const APP_SORT_KEYS = ['app', 'publisher', 'versions', 'newest', 'share', 'installations'] as const;
 export type AppSortKey = (typeof APP_SORT_KEYS)[number];
 export const PLATFORM_SORT_KEYS = ['name', 'managed', 'ownership', 'compliance', 'osVersion', 'sync', 'model', 'serial'] as const;
-export type PlatformSortKey = (typeof PLATFORM_SORT_KEYS)[number];
+/** Android has no version status. */
+export const APPLE_SORT_KEYS = [...PLATFORM_SORT_KEYS, 'versionStatus', 'latestVersion', 'behind'] as const;
+export type PlatformSortKey = (typeof APPLE_SORT_KEYS)[number];
 export const PAGE_SIZES = [25, 50, 100, 250] as const;
 
 export interface ViewState extends Record<FilterKey, string[]> {
@@ -87,7 +89,8 @@ export const noAppFilters = () => ({ publisher: [], app: '', several: false }) s
 export const noFilters = () => ({ ...noDeviceFilters(), ...noAppFilters() }) satisfies Partial<ViewState>;
 
 /** Views with the same table keep its order and page. */
-export const tableOf = (view: View): 'devices' | 'bios' | 'apps' | 'platform' => (platformOfView(view) ? 'platform' : view === 'bios' || view === 'apps' ? view : 'devices');
+export const tableOf = (view: View): 'devices' | 'bios' | 'apps' | 'apple' | 'platform' =>
+  isApple(platformOfView(view)) ? 'apple' : platformOfView(view) ? 'platform' : view === 'bios' || view === 'apps' ? view : 'devices';
 
 /** The state for a link to another view. Only the company carries over to other devices, because the other filters were chosen for these. */
 export function stateForView(target: View, view: View, state: ViewState): ViewState {
@@ -99,6 +102,7 @@ const DEFAULT_SORT = {
   devices: { sort: 'risk', descending: true },
   bios: { sort: 'bios', descending: false },
   apps: { sort: 'installations', descending: true },
+  apple: { sort: 'compliance', descending: false },
   platform: { sort: 'compliance', descending: false },
 } as const;
 
@@ -113,6 +117,7 @@ const TABLE_KEYS: Record<ReturnType<typeof tableOf>, { sort: readonly ViewState[
   devices: { sort: SORT_KEYS, filters: LIST_KEYS },
   bios: { sort: BIOS_SORT_KEYS, filters: [...LIST_KEYS, ...BIOS_KEYS] },
   apps: { sort: APP_SORT_KEYS, filters: [...LIST_KEYS, ...APP_KEYS] },
+  apple: { sort: APPLE_SORT_KEYS, filters: ['company', ...PLATFORM_KEYS] },
   platform: { sort: PLATFORM_SORT_KEYS, filters: ['company', ...PLATFORM_KEYS] },
 };
 const sortKeysOf = (view: View) => TABLE_KEYS[tableOf(view)].sort;

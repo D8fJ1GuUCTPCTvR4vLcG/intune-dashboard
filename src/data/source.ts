@@ -1,6 +1,7 @@
 import type { AuthService } from '../auth/service';
 import type { Feature } from '../auth/scopes';
 import type { RawAlert } from '../domain/alerts';
+import type { AppleCatalog } from '../domain/appleVersions';
 import type { RawApp } from '../domain/apps';
 import type { BiosCatalog } from '../domain/bios';
 import type { Snapshot } from '../domain/snapshots';
@@ -10,6 +11,7 @@ import { PATIENCE, type GraphOptions } from '../graph/client';
 import { fetchAlerts, fetchCompanies, fetchDevices, fetchTenantName, listAppDevices, listDetectedApps, listAllDevices } from '../graph/endpoints';
 import type { PagedLoad } from '../graph/paged';
 import { createThrottle } from '../graph/throttle';
+import { loadAppleCatalog } from './appleCatalog';
 import { loadBiosCatalog } from './biosCatalog';
 import { deleteSnapshots, loadSnapshots, saveSnapshot } from './history';
 import { loadReleaseCatalog } from './releases';
@@ -40,6 +42,8 @@ export interface DataSource {
   alerts: (context: LoadContext) => Promise<{ items: RawAlert[]; truncated: boolean }>;
   /** Newest BIOS versions that Lenovo publishes. Only loaded when needed, like the installed versions. */
   biosCatalog: (signal: AbortSignal) => Promise<BiosCatalog>;
+  /** Versions that Apple publishes. Only loaded when needed. */
+  appleCatalog: (signal: AbortSignal) => Promise<AppleCatalog>;
   /** Installed BIOS version of one device, or null if Intune does not know it. */
   biosVersion: (deviceId: string, context: LoadContext) => Promise<string | null>;
   /** Apps of the whole tenant, one entry per version. Like all app data only loaded when needed. */
@@ -86,6 +90,7 @@ export function createGraphSource(auth: AuthService, tenantId: string): DataSour
     companies: (userIds, context) => fetchCompanies(userIds, options('company', context)),
     alerts: (context) => fetchAlerts(options('alerts', context)),
     biosCatalog: loadBiosCatalog,
+    appleCatalog: loadAppleCatalog,
     biosVersion: (deviceId, context) => fetchBiosVersion(deviceId, intune(context)),
     detectedApps: () => patient(listDetectedApps()),
     appDevices: (entryId) => patient(listAppDevices(entryId)),

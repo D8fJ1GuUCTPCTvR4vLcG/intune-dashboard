@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
+import type { AppleData } from '../data/appleCatalog';
 import type { PlatformsData } from '../data/usePlatforms';
 import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, type PlatformKpis } from '../domain/platformView';
-import { unassigned, type Platform, type PlatformDevice } from '../domain/platforms';
+import { isApple, unassigned, type Platform, type PlatformDevice } from '../domain/platforms';
 import { STALE_DAYS } from '../domain/risk';
 import type { SearchField } from '../domain/search';
 import { noDrillDown, toggle, type PlatformSortKey, type ViewState } from '../domain/view';
@@ -16,6 +17,7 @@ import { Tile } from './Kpis';
 import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, type Tone } from './labels';
 import { ListProgress } from './ListProgress';
 import { ItemTable, type ItemColumn } from './table';
+import { AppleDataBanner, behindText, latestVersionText, VersionDetails, VersionNote, VersionStatusCell } from './VersionStatus';
 
 function Tiles({ platform, kpis, state, update }: { platform: string; kpis: PlatformKpis; state: ViewState; update: Update }) {
   const i18n = useI18n();
@@ -42,7 +44,7 @@ function Tiles({ platform, kpis, state, update }: { platform: string; kpis: Plat
   );
 }
 
-function PlatformTable({ platform, devices, state, update, onSelect }: { platform: Platform; devices: PlatformDevice[]; state: ViewState; update: Update; onSelect: (device: PlatformDevice) => void }) {
+function PlatformTable({ platform, apple, devices, state, update, onSelect }: { platform: Platform; apple: AppleData; devices: PlatformDevice[]; state: ViewState; update: Update; onSelect: (device: PlatformDevice) => void }) {
   const i18n = useI18n();
   const { t, compare } = i18n;
   const { sort, descending } = state;
@@ -72,6 +74,13 @@ function PlatformTable({ platform, devices, state, update, onSelect }: { platfor
       title: (device) => (device.serialNumber ? undefined : t(`platform.serial.${platform}`)),
     },
   ];
+  if (isApple(platform)) {
+    columns.push(
+      { key: 'versionStatus', label: 'field.versionStatus', cell: (device) => <VersionStatusCell device={device} apple={apple} />, title: ({ rating }) => rating && i18n.text(rating.reason) },
+      { key: 'latestVersion', label: 'field.latestVersion', descendingFirst: true, cell: ({ rating }) => latestVersionText(rating) },
+      { key: 'behind', label: 'field.behind', descendingFirst: true, cell: ({ rating }) => behindText(i18n, rating), title: ({ rating }) => (rating?.behindSince ? t('apple.since', { date: i18n.date(rating.behindSince) }) : undefined) },
+    );
+  }
   return (
     <Card title={t('platform.devices', { platform: name })} sub={<span role="status">{t('devices.hits', { count: devices.length })}</span>} id="devices">
       {devices.length === 0 ? (
@@ -79,6 +88,7 @@ function PlatformTable({ platform, devices, state, update, onSelect }: { platfor
       ) : (
         <ItemTable items={sorted} columns={columns} keyOf={(device) => device.id} label={t('platform.table', { platform: name })} compact state={state} update={update} onSelect={onSelect} />
       )}
+      {isApple(platform) && <VersionNote />}
       <p class="note">{t(`platform.serial.${platform}`)}</p>
     </Card>
   );
@@ -90,6 +100,7 @@ const SHOWN_VERSIONS = 12;
 interface PlatformViewProps {
   platform: Platform;
   data: PlatformsData;
+  apple: AppleData;
   /** All loaded devices of this platform. */
   all: PlatformDevice[];
   /** Devices that match the filters. */
@@ -102,7 +113,7 @@ interface PlatformViewProps {
   onSelect: (device: PlatformDevice) => void;
 }
 
-export function PlatformView({ platform, data, all, devices, filters, state, update, handlers, onSelect }: PlatformViewProps) {
+export function PlatformView({ platform, data, apple, all, devices, filters, state, update, handlers, onSelect }: PlatformViewProps) {
   const i18n = useI18n();
   const { t, compare } = i18n;
   const name = t(`view.${platform}`);
@@ -151,6 +162,7 @@ export function PlatformView({ platform, data, all, devices, filters, state, upd
       )}
       {all.length > 0 && (
         <>
+          {isApple(platform) && <AppleDataBanner apple={apple} />}
           <Tiles platform={name} kpis={kpis} state={state} update={update} />
           <BarCard
             title={t('platform.versions', { platform: name })}
@@ -162,7 +174,7 @@ export function PlatformView({ platform, data, all, devices, filters, state, upd
             onToggle={(key) => update({ osVersion: toggle(state.osVersion, key) })}
             shown={SHOWN_VERSIONS}
           />
-          <PlatformTable platform={platform} devices={devices} state={state} update={update} onSelect={onSelect} />
+          <PlatformTable platform={platform} apple={apple} devices={devices} state={state} update={update} onSelect={onSelect} />
         </>
       )}
     </>
@@ -172,13 +184,14 @@ export function PlatformView({ platform, data, all, devices, filters, state, upd
 interface PlatformDrawerProps {
   platform: Platform;
   device: PlatformDevice;
+  apple: AppleData;
   tenantName: string | null;
   demo: boolean;
   onClose: () => void;
 }
 
 /** Details of a device. Patch level, BIOS, update risk and apps are only known for Windows. */
-export function PlatformDrawer({ platform, device, tenantName, demo, onClose }: PlatformDrawerProps) {
+export function PlatformDrawer({ platform, device, apple, tenantName, demo, onClose }: PlatformDrawerProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const facts: [string, ComponentChildren][] = [
@@ -199,6 +212,7 @@ export function PlatformDrawer({ platform, device, tenantName, demo, onClose }: 
   if (!demo) facts.push([t('details.management'), <ExternalLink key="intune" href={intuneUrl(device.id)}>{t('details.intuneLink')}</ExternalLink>]);
   return (
     <Dialog kind="drawer" title={orUnknown(i18n, device.name)} onClose={onClose}>
+      {isApple(platform) && <VersionDetails device={device} apple={apple} />}
       <h3>{t('platform.properties')}</h3>
       <Facts facts={facts} />
       {!device.serialNumber && <p class="note">{t(`platform.serial.${platform}`)}</p>}
