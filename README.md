@@ -1,6 +1,6 @@
 # Intune Dashboard
 
-A read-only, fully static web app that shows the devices of the signed-in admin's Microsoft Intune tenant. For Windows devices, it covers patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. For macOS, iOS/iPadOS and Android, it covers management, ownership, compliance, version and last check-in. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
+A read-only, fully static web app that shows the devices of the signed-in admin's Microsoft Intune tenant. For Windows devices, it covers patch level, update risk, trend, companies, installed cumulative updates, BIOS versions of Lenovo devices, installed apps and security alerts. For macOS, iOS/iPadOS and Android, it covers management, ownership, compliance, version and last check-in. For Macs, iPhones and iPads, it also rates whether the version is up to date. The user interface is available in German and English and follows the language of the browser, see [Languages](#languages).
 
 - **Live site:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/>
 - **Demo without a tenant:** <https://d8fj1guuctpctvr4vlcg.github.io/intune-dashboard/?demo=1> (synthetic data, permanently labelled)
@@ -18,7 +18,8 @@ The page **Overview** shows everything about updates in one place. **Updates** l
 - **Device table and details:** sorting, paging, highlighted search hits; reasons for the update risk, installed and latest KB, end of support, hardware, link to the Intune admin center.
 - **BIOS overview:** status, new releases, latest version per model and a device table with its own filters, see [Lenovo BIOS](#lenovo-bios).
 - **Installed apps:** apps with all detected versions, devices of a version, apps of a device, for the entire tenant or for selected devices, see [Installed apps](#installed-apps).
-- **Build catalog:** all versions with their latest build, KB and end-of-support dates.
+- **Version status of Macs, iPhones and iPads:** up to date, outdated or probably without security updates, days behind, and the reason in the details, see [Version status](#version-status-of-macs-iphones-and-ipads).
+- **Version catalog:** all Windows versions with their latest build, KB and end-of-support dates, and all major versions of macOS, iOS and iPadOS with their last security update.
 - **Export** of the current view as Excel or CSV, created in the browser in the active language. CSV is available with commas and with semicolons; the format that fits the regional format comes first. Dates are always exported as ISO values.
 - **Sharing:** the link contains view, filters, search and sorting, but not the language. Recipients see the data of their own tenant with their own permissions.
 
@@ -103,6 +104,16 @@ Microsoft's sign-in and consent pages use the language that Microsoft selects. T
 | Besitz: Unternehmen, Privat, Unbekannt | Ownership: Corporate, Personal, Unknown |
 | Konformität | Compliance |
 | Betriebssystemversion | OS version |
+| Versionsstatus | Version status |
+| Aktuell, Neueste Version für dieses Modell | Up to date, Newest version for this model |
+| Letztes Update einer älteren Hauptversion | Latest update of an older major version |
+| Keine Sicherheitsupdates mehr (geschätzt) | No more security updates (estimated) |
+| Vermutlich nicht (geschätzt) | Probably not (estimated) |
+| Hauptversion | Major version |
+| Letztes Sicherheitsupdate | Last security update |
+| Rückstand | Behind for |
+| Kompatibilität dieses Modells unbekannt | Compatibility of this model unknown |
+| Versionskatalog | Version catalog |
 | Seriennummer: Nicht verfügbar | Serial number: Not available |
 | Benutzerregistrierung (User Enrollment) | User Enrollment |
 | Privates Gerät mit Arbeitsprofil | Personally owned device with a work profile |
@@ -149,6 +160,7 @@ npm run dev                  # http://localhost:5173/intune-dashboard/
 | `npm run test:e2e` | Playwright tests in Chrome, Edge and Firefox against the production build |
 | `npm run releases:update` | Regenerate the Windows release data |
 | `npm run bios:update` | Regenerate the Lenovo BIOS data (first run about four minutes, later runs download changes only) |
+| `npm run apple:update` | Regenerate the release data for macOS, iOS and iPadOS |
 | `npm run build` | Production build in `dist` |
 
 The end-to-end tests use the installed Chrome and Edge, and Playwright's own Firefox build (`npx playwright install firefox`).
@@ -186,6 +198,7 @@ Sign-in requests the core permissions only. The optional ones are requested from
 | Devices of an app version | Graph v1.0 `GET /deviceManagement/detectedApps/{id}/managedDevices` | Intune | Error state in the dialog |
 | Apps of a device | Graph **beta** `GET /deviceManagement/managedDevices/{id}/detectedApps` | Intune | Error state for the device |
 | Windows releases | [Windows 11](https://learn.microsoft.com/windows/release-health/windows11-release-information) and [Windows 10](https://learn.microsoft.com/windows/release-health/release-information) release information | – | Last generated file, with its date |
+| Releases of macOS, iOS and iPadOS | Apple, see [Version status](#version-status-of-macs-iphones-and-ipads) | – | Last valid file, with its date. Without a file, versions are shown but not rated. |
 | Trend | Aggregated daily snapshots in IndexedDB | – | Empty state |
 
 ### Patch level
@@ -272,7 +285,7 @@ The names Intune, Co-managed and ConfigMgr come from the page on [tenant attach]
 
 **Rules.**
 
-- Versions are compared by number, so `18.10` is newer than `18.9`. The app does not call any version outdated or unsupported.
+- Versions are compared by number, so `18.10` is newer than `18.9`. Android versions are never called outdated or unsupported.
 - The share of compliant devices refers to all devices of the platform in the current selection. The tile names this number.
 - "Not compliant" contains only this state. Devices in the grace period or with an error have states of their own in the filter.
 - Devices that never checked in count as "No check-in > 14 days".
@@ -281,9 +294,63 @@ The names Intune, Co-managed and ConfigMgr come from the page on [tenant attach]
 **Limits.**
 
 - The serial number can be missing. According to [Microsoft](https://learn.microsoft.com/intune/device-management/inventory-and-status/device-details), Intune cannot show it for some personally owned Android devices with a work profile. [Android 12](https://developer.android.com/work/versions/android-12) no longer provides it there. Intune does not collect it for devices with [Apple User Enrollment](https://learn.microsoft.com/intune/device-enrollment/apple/user-enrollment-methods-ios), and [Apple](https://support.apple.com/guide/deployment/dep08f54fcf6/web) does not allow it to be queried with account-driven User Enrollment. Neither source names a limit for Macs in particular.
-- The model is the value that Intune reports. Identifiers of Apple are not translated.
+- The model is the value that Intune reports. The app does not translate identifiers of Apple, it only uses them to find the compatible versions.
+- The version is the one from the last check-in. A device that has not checked in for a long time may already have a newer one. The table and the details say so.
+- Apple can release a version for some models only, or later for more models. The app follows Apple's lists, which can describe the devices imprecisely.
+- According to the documentation of [device filters](https://learn.microsoft.com/intune/fundamentals/filters/ref-device-properties), Macs can report a family such as `MacBook Pro` instead of a model. The exact model then stays unknown. Graph would only return the identifier with one more request per device.
 - Excel can read a serial number such as `00123` in a CSV file as a number. The Excel export keeps it as text.
 - Security alerts cover all platforms, but they are only linked to Windows devices, see [Known limitations](#known-limitations).
+
+#### Version status of Macs, iPhones and iPads
+
+Every Mac, iPhone and iPad gets a status for its version ([`src/domain/appleRating.ts`](src/domain/appleRating.ts)). Android versions are not rated, because the app knows no release data for them.
+
+**Release data.** Apple's servers send no CORS headers, so the workflow generates `data/apple-releases.json` ([`scripts/fetch-apple-releases.mjs`](scripts/fetch-apple-releases.mjs)) with every deployment and at least once a day. The browser never contacts Apple. The generator knows neither the tenant nor its models.
+
+| Source | Used for |
+|---|---|
+| [Apple security releases](https://support.apple.com/en-us/100100) and the linked lists of earlier years | Versions, release dates, devices, and whether a release fixed published security issues (CVE) |
+| Apple's version service `gdmf.apple.com/v2/pmv` | Second source for the versions, and the identifiers of the devices of each version |
+| Apple's pages about [compatible Macs](https://support.apple.com/en-us/102767), iPhone and iPad models | Names of the models, identifiers of the Macs, newest compatible macOS |
+| [SOFA](https://sofa.macadmins.io) (Mac Admins Open Source, [Apache-2.0](https://github.com/macadmins/sofa/blob/main/LICENSE)) and the [ipsw.me](https://ipsw.me) API | Only to link identifiers with names. A name is accepted only if Apple uses it. |
+
+- The version service names dates of its own that differ from the release dates, so all dates come from the security releases. Its `ExpirationDate` says how long Apple offers a version, not when support ends. The app does not use it.
+- The service uses a certificate of Apple's own root CA. The generator trusts the [Apple Root CA](https://www.apple.com/certificateauthority/) for this one host only ([`scripts/lib/apple-root-ca.pem`](scripts/lib/apple-root-ca.pem)). Certificates are always validated.
+- The newest version of each device class has to be in both sources. Missing pages, fewer entries than expected or a step backwards count as incomplete. The workflow then writes a warning and deploys the last valid data with its date. An outage at Apple never blocks a deployment.
+- Betas are not part of the sources. A security response such as "26.2 (a)" is an addition to its version and does not change the rating.
+- The footer of both views and the version catalog show the date of the data. After seven days, it is marked as outdated.
+
+**Status.** The first rule that applies decides:
+
+| Status | Rule |
+|---|---|
+| Not assessable | Version missing or not readable, outside of the release data (for example a beta), or unclear whether iPhone or iPad |
+| No more security updates (estimated) | The installed major version probably receives no more security updates, see below. This also applies if the model cannot run a newer one. |
+| Up to date | Newest version for the model. If a newer one exists for other models, the status says so. |
+| Outdated | A newer update of the installed major version exists, or further updates only come with a newer major version |
+| Latest update of an older major version | All updates of a major version that still receives them are installed, but the model can run a newer one |
+
+- Macs, iPhones and iPads are rated separately, because Apple often releases different versions for them. Model and operating system together decide about the class.
+- Versions are compared number by number. The build in "26.2 (25C1)" is ignored. Distances are measured in days between releases, never in major numbers, because Apple skipped from 18 to 26.
+- **Behind for** counts the days since the first newer version for the device that was released after the installed one. Without the second condition, an update such as 26.7.5 would count as behind since 27.0, which is older.
+- If the release data does not contain the installed version, but does contain the ones before and after it, the version is rated and the details say so.
+- Percentages refer to the assessable devices of the current selection. The tiles name this number.
+
+**Estimated end of security updates.** Apple states no end of support. The app assumes it when a major version has received no update with published security fixes for more than 180 days, although a newer major version has. All views and exports mark this as an estimate and state the last security update. If such a version receives another update, the status changes with the next release data. The estimate uses the date of the release data instead of today, so an outage of the source never makes a version look unsupported.
+
+The 180 days were checked on 2026-12-30 against 200 pauses between security updates of the same major version and device class since 2018:
+
+| Limit in days | 90 | 120 | 150 | **180** | 200 | 240 | 270 | 365 | 450 |
+|---|---|---|---|---|---|---|---|---|---|
+| Pauses that were longer, so the estimate would have been wrong for some time | 24 | 19 | 17 | **7** | 7 | 6 | 3 | 2 | 0 |
+
+All seven were updates for old iPhones and iPads: iOS 12 (342 days), 15 (434 days), 16 (245 days) and 17 (224 and 264 days), in part for both classes. The longest pause of macOS was 137 days. A higher limit would report the end of a version much later and still miss some of these cases, so 180 days stayed.
+
+Apple [does not fix all known security issues](https://support.apple.com/guide/deployment/depc4c80847a/web) in older major versions, even while they still receive updates. "Latest update of an older major version" therefore is not equal to "Up to date".
+
+**Models.** Intune usually reports the names of iPhones and iPads, for example `iPhone 13`. The app compares names without regard to spelling, for example `(12.9")` and `12.9-inch`, and also understands identifiers such as `iPhone14,5`. Each model counts as able to run what Apple's lists state for it. An ambiguous name gets the values that are true for all its models. Without a match, the status shows "Compatibility of this model unknown": the device is rated against its class, and the app does not claim that it can or cannot run a newer major version. On 2026-12-30, the file contained 297 models.
+
+#### Measurements
 
 **Simulated** on 2026-12-30 in Chrome with 10,000 synthetic devices across the three platforms, without Windows devices, and answers after 40 ms:
 
@@ -433,7 +500,7 @@ Not adopted because they need a server, more permissions or several tenants: bac
 scripts/      build version, generators for release and BIOS data, CSP
 src/auth/     MSAL redirect flow, admin consent, scopes, error classification
 src/graph/    GET-only client (retries, cancellation), shared throttling, resumable lists, endpoints, beta calls
-src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, app versions, other platforms, key figures, alerts, view state, search, export
+src/domain/   pure logic: builds, patch level, company, update risk, BIOS comparison, app versions, other platforms, version status of Apple devices, key figures, alerts, view state, search, export
 src/i18n/     language detection, dictionaries, number and date formats
 src/data/     data source interface, dashboard state, IndexedDB history
 src/demo/     synthetic data source
@@ -447,7 +514,7 @@ tests/        unit tests (Vitest) and end-to-end tests (Playwright)
 - **fflate** (MIT, no dependencies) compresses the Excel file. It is loaded with the first Excel export.
 - **MSAL** (`@azure/msal-browser`) is loaded only when a sign-in is possible, not in demo mode.
 - **No translation library:** a small typed module covers texts with parameters, plural forms (`Intl.PluralRules`) and formats. `src/domain` returns codes and message keys, never sentences, so links, filters and the stored trend do not depend on the language.
-- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data. The same applies to the search and the filters for apps, and to `managed`, `ownership`, `compliance`, `osVersion` and `model` in the views for the other platforms. Those views ignore the filters for Windows.
+- **View and filters are in the URL fragment** (`#/overview?company=…`). Deep links and reloads work on GitHub Pages without a fallback page, and filter values such as company names are never sent to the web server. Links to the earlier views (`#/devices`, `#/trend`, `#/risk`) lead to the matching section. The filters for BIOS status, severity and machine type exist only in the view **BIOS**, because the other views do not load BIOS data. The same applies to the search and the filters for apps, and to `managed`, `ownership`, `compliance`, `osVersion` and `model` in the views for the other platforms. `versionStatus` and `behind` exist only for macOS and iOS/iPadOS. Those views ignore the filters for Windows.
 - Every source loads and fails independently. Older data stays visible while a refresh runs or after it failed.
 
 ### Security
@@ -468,6 +535,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45). The administrator also confirmed that the live site works in English with a real account (version 2026.12.29.60).
 - **Installed apps:** automated tests use synthetic data only. Loading the complete list despite throttling was confirmed in a real tenant on 2026-12-30. A comparison with Discovered apps in the Intune admin center is still open.
 - **macOS, iOS/iPadOS and Android:** automated tests use synthetic data only. The first version showed no devices in a real tenant because of its filter, see [above](#macos-iosipados-and-android). The number of devices has not been compared with the Intune admin center yet.
+- **Version status of Apple devices:** automated tests use invented versions and devices, the generator was run against the real sources. How a real tenant reports the models, especially of Macs, has not been checked yet.
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations
@@ -476,7 +544,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - `frame-ancestors` is not possible in a CSP meta tag. GitHub Pages therefore offers no protection against embedding the site in a frame.
 - When a filter is active, alerts without a matching Intune device are hidden.
 - An alert is linked by Entra device ID, otherwise by host name if exactly one device has that name. Only Windows devices are considered. An alert for a Mac or a mobile device therefore appears as "not in Intune", and it could be linked to a Windows device with the same host name.
-- GitHub disables scheduled workflows in public repositories after 60 days without repository activity. The footer then marks the release data and the BIOS data as outdated; re-enable the workflow on the **Actions** page.
+- GitHub disables scheduled workflows in public repositories after 60 days without repository activity. The footer then marks the release data of Microsoft, Apple and Lenovo as outdated; re-enable the workflow on the **Actions** page.
 - Only the global Microsoft cloud is supported, not national clouds.
 
 ## Licence
