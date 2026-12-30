@@ -14,7 +14,8 @@ const BROWSERS = [
   // Not supported, so English with its default format.
   { locale: 'fr-FR', language: 'en', format: 'en-US' },
 ] as const;
-const VIEWS = ['overview', 'patches', 'bios', 'apps', 'alerts', 'permissions'] as const;
+const VIEWS = ['overview', 'patches', 'bios', 'apps', 'macos', 'ios', 'android', 'alerts', 'permissions'] as const;
+const PLATFORMS: readonly string[] = ['macos', 'ios', 'android'];
 
 const rows = (page: Page) => page.locator('table.devices tbody tr');
 const open = (page: Page, name: string) => page.locator('.nav').getByRole('link', { name }).click();
@@ -267,6 +268,12 @@ test.describe('English', () => {
           await page.getByRole('button', { name: t('apps.evaluate', { count: 13 }) }).click();
           await page.getByText(t('apps.someEmpty', { count: 10 })).click();
         }
+        if (PLATFORMS.includes(view)) {
+          await rows(page).first().getByRole('button').click();
+          await check(`details of ${view}`);
+          await page.keyboard.press('Escape');
+          await page.getByRole('button', { name: t('filter.more') }).click();
+        }
         await check(view);
       }
       await open(page, t('view.overview'));
@@ -296,13 +303,21 @@ for (const { locale, language } of BROWSERS.slice(0, 2)) {
         await check('sign-in');
         await page.goto('?demo=1');
         await expect(rows(page).first()).toBeVisible();
-        for (const view of ['patches', 'bios', 'apps', 'alerts', 'overview'] as const) {
+        for (const view of ['patches', 'bios', 'apps', 'macos', 'ios', 'android', 'alerts', 'overview'] as const) {
           await open(page, t(`view.${view}`));
           await expect(page.locator('main .card').first()).toBeVisible();
           await check(view);
           // The current view stays visible in the navigation, which scrolls on small screens.
           // Chrome and Edge scroll by whole pixels, so a fraction of a pixel can stay hidden.
           await expect(page.locator('.nav [aria-current]')).toBeInViewport({ ratio: 0.97 });
+          if (PLATFORMS.includes(view)) {
+            await expect(rows(page).first()).toBeVisible();
+            await page.getByRole('button', { name: t('filter.more') }).click();
+            await check(`${view} with devices`);
+            await rows(page).first().getByRole('button').click();
+            await check(`details of ${view}`);
+            await page.keyboard.press('Escape');
+          }
           if (view === 'apps') {
             await page.getByRole('button', { name: 'Contoso Browser' }).click();
             await page.locator('.versions .hbar').first().click();

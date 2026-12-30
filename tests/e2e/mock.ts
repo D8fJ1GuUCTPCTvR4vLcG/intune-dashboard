@@ -91,6 +91,34 @@ export const BIOS_VERSIONS: Record<string, string | null> = {
 const SERVER = device(19, { manufacturer: 'Lenovo', model: 'ThinkSystem SR650' });
 export const manyLenovo = (count: number) => Array.from({ length: count }, (_, index) => lenovo(100 + index, '21ZA000TEST'));
 
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+const other = (id: string, operatingSystem: string, index: number, values: object = {}) =>
+  device(index, {
+    id, deviceName: id.toUpperCase(), operatingSystem, osVersion: '1.0', managementAgent: 'mdm', managedDeviceOwnerType: 'company', manufacturer: 'Testwerk', model: 'Testgerät', serialNumber: `SN-${id}`,
+    lastSyncDateTime: ago(1), partnerReportedThreatState: undefined, ...values,
+  });
+/** Devices of the other platforms, and one that belongs to no view. */
+export const OTHERS = [
+  other('mac-1', 'macOS', 1, { osVersion: '15.10 (24X1)' }),
+  other('mac-2', 'MacOS', 2, { osVersion: '15.9 (24W1)', managementAgent: 'configurationManagerClientMdm', complianceState: 'noncompliant', lastSyncDateTime: ago(20) }),
+  other('ios-1', 'iOS', 3, { osVersion: '18.2', model: 'iPhone99,1' }),
+  other('ios-2', 'iPadOS', 4, { osVersion: '18.10', model: 'iPad99,2', managedDeviceOwnerType: 'personal', serialNumber: null, complianceState: 'noncompliant', lastSyncDateTime: '0001-01-01T00:00:00Z', userId: null }),
+  other('ios-3', 'iOS', 5, { osVersion: '9.3', complianceState: 'noncompliant', lastSyncDateTime: ago(40), userId: null, deviceCategoryDisplayName: 'Kiosk' }),
+  other('and-1', 'Android', 6, { osVersion: '16.0', managementAgent: 'googleCloudDevicePolicyController', managedDeviceOwnerType: 'unknown', complianceState: 'somethingNew', deviceName: '=cmd|<img src=x onerror=alert(1)>' }),
+  other('and-2', 'AndroidEnterprise', 7, { osVersion: null, managedDeviceOwnerType: 'personal', serialNumber: '', managementAgent: null }),
+  other('lnx-1', 'Linux', 8),
+];
+const pageOf = (url: URL) => Number(url.searchParams.get('$skiptoken') ?? 1);
+/** Splits devices into pages. */
+export const devicePages = (value: object[], size: number): Responder => (url) => {
+  const index = pageOf(url);
+  const more = index * size < value.length;
+  return { body: { value: value.slice((index - 1) * size, index * size), ...(more ? { '@odata.nextLink': `${url.origin}${url.pathname}?others&$skiptoken=${index + 1}` } : {}) } };
+};
+/** Invented devices for tests with many of them, a third for each platform. */
+export const manyOthers = (count: number) =>
+  Array.from({ length: count }, (_, index) => other(`long-${index}`, ['macOS', 'iOS', 'Android'][index % 3] ?? '', 1000 + index, { osVersion: `${10 + (index % 17)}.${index % 5}` }));
+
 const entry = (id: string, displayName: string, version: string, publisher: string, deviceCount: number, platform = 'windows') => ({ id, displayName, version, publisher, deviceCount, platform, sizeInByte: 0 });
 /** Invented apps. Intune counts one device more for "reader-110" than it lists. */
 export const APPS = [
@@ -117,6 +145,8 @@ export type Responder = (url: URL, call: number) => Reply;
 export interface Scenario {
   scopes?: string[];
   devices?: Responder;
+  /** Devices of all platforms except Windows. */
+  others?: Responder;
   users?: Responder;
   alerts?: Responder;
   beta?: Responder;
@@ -177,6 +207,9 @@ export const deviceAppsReply: Responder = (url) => {
 };
 
 const base64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** Whether a request belongs to the list of the other platforms, also after its filter was rejected. */
+const isOthers = ({ pathname, searchParams }: URL) => pathname === '/v1.0/deviceManagement/managedDevices' && (searchParams.has('others') || !!searchParams.get('$select')?.includes('managementAgent'));
 
 /** Simulates Entra ID and Graph at the network level. The app and MSAL run unmodified. */
 export async function mock(page: Page, scenario: Scenario = {}) {
@@ -259,6 +292,7 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     if (/^\/beta\/deviceManagement\/managedDevices\/[^/]+\/detectedApps$/.test(url.pathname)) return reply(route, url, url.pathname, scenario.deviceApps ?? deviceAppsReply);
     if (url.pathname === '/v1.0/deviceManagement/detectedApps') return reply(route, url, 'apps', scenario.apps ?? appsReply);
     if (/^\/v1\.0\/deviceManagement\/detectedApps\/[^/]+\/managedDevices$/.test(url.pathname)) return reply(route, url, url.pathname, scenario.appDevices ?? appDevicesReply);
+    if (isOthers(url)) return reply(route, url, 'others', scenario.others ?? devicePages(OTHERS, 5));
     if (url.pathname === '/v1.0/deviceManagement/managedDevices') return reply(route, url, 'devices', scenario.devices ?? list(DEVICES));
     if (url.pathname === '/v1.0/users') return reply(route, url, 'users', scenario.users ?? list([1, 2, 3].map((index) => ({ id: userId(index), companyName: index === 2 ? 'Fabrikam AG' : 'Contoso GmbH' }))));
     if (url.pathname === '/v1.0/organization') return reply(route, url, 'organization', list([{ id: TENANT, displayName: 'Testmandant' }]));
@@ -274,6 +308,7 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     log,
     graph,
     bios: () => graph().filter(({ url }) => /^\/beta\/deviceManagement\/managedDevices\/[^/]+$/.test(url.pathname)),
+    others: () => graph().filter(({ url }) => isOthers(url)),
     /** Requests for app data of the tenant, of versions and of devices. */
     apps: () => graph().filter(({ url }) => url.pathname.includes('/detectedApps')),
     deviceApps: () => graph().filter(({ url }) => url.pathname.endsWith('/detectedApps') && url.pathname.startsWith('/beta/')).map(({ url }) => url.pathname.split('/').at(-2) ?? ''),
