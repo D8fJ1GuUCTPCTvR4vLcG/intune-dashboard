@@ -135,7 +135,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     };
   });
 
-  const platforms = createDemoPlatforms(count, COMPANIES.map(([name]) => name), now, devices.map((device) => device.raw));
+  const platforms = createDemoPlatforms(count, COMPANIES.map(([name]) => name), now, devices.map((device) => device.raw), loadAppleCatalog);
   let catalog: Promise<ReleaseCatalog> | null = null;
   const loadCatalog = (signal: AbortSignal) => {
     catalog ??= loadReleaseCatalog(signal).catch((error: unknown) => {

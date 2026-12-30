@@ -1,7 +1,9 @@
-// Synthetic devices with macOS, iOS/iPadOS and Android, and a few that belong to no view. Names, models and serial numbers are invented.
+// Synthetic devices with macOS, iOS/iPadOS and Android, and a few that belong to no view. Names and serial numbers are invented.
 import type { DataSource } from '../data/source';
+import type { AppleCatalog } from '../domain/appleVersions';
 import type { RawDevice } from '../domain/types';
 import { sleep } from '../graph/client';
+import { DEMO_MACS, DEMO_MOBILES, demoVersion } from './appleDevices';
 import { demoList } from './list';
 import { random } from './random';
 
@@ -15,6 +17,7 @@ interface Kind {
   systems: string[];
   manufacturers: string[];
   models: string[];
+  /** Empty for Apple devices, whose versions come from the release data. */
   versions: string[];
   agents: string[];
   /** Share of personal devices. */
@@ -23,13 +26,13 @@ interface Kind {
 
 const KINDS: Kind[] = [
   {
-    prefix: 'MAC', share: 14, systems: ['macOS'], manufacturers: ['Apple'], models: ['Demo MacBook 14', 'Demo MacBook 16', 'Demo iMac'], personal: 0.15,
-    versions: ['26.2 (25C1)', '26.1 (25B1)', '26.0.1 (25A2)', '15.10 (24H1)', '15.7.2 (24G3)', '15.2 (24C1)', '14.8 (23J1)', '13.7.8 (22H7)'],
+    prefix: 'MAC', share: 14, systems: ['macOS'], manufacturers: ['Apple'], models: Object.keys(DEMO_MACS), personal: 0.15,
+    versions: [],
     agents: ['mdm', 'mdm', 'mdm', 'intuneClient', 'jamf', 'msSense'],
   },
   {
-    prefix: 'IOS', share: 40, systems: ['iOS', 'iOS', 'iOS', 'iPadOS'], manufacturers: ['Apple'], models: ['Demo iPhone A', 'Demo iPhone B', 'Demo iPad 11', 'Demo iPad 13'], personal: 0.35,
-    versions: ['26.2', '26.1', '26.0', '18.10', '18.7.2', '18.6', '18.2', '17.7.10', '17.7.9', '16.7.12', '16.7.2', '15.8.5', '15.8.4', '12.5.7'],
+    prefix: 'IOS', share: 40, systems: ['iOS', 'iOS', 'iOS', 'iPadOS'], manufacturers: ['Apple'], models: Object.keys(DEMO_MOBILES), personal: 0.35,
+    versions: [],
     agents: ['mdm', 'mdm', 'mdm', 'mdm', 'unknown'],
   },
   {
@@ -45,10 +48,12 @@ const FIRST = ['Lena', 'Milo', 'Nora', 'Oskar', 'Paula', 'Quirin', 'Rosa', 'Samu
 const LAST = ['Muster', 'Beispiel', 'Demo', 'Probe', 'Test', 'Vorlage'];
 
 /** Uses its own random numbers, so that the Windows devices of the demo stay the same. */
-export function createDemoPlatforms(count: number, companyNames: readonly string[], now: number, windows: readonly RawDevice[]): Pick<DataSource, 'allDevices'> & { companies: Map<string, string> } {
+export function createDemoPlatforms(count: number, companyNames: readonly string[], now: number, windows: readonly RawDevice[], loadCatalog: (signal: AbortSignal) => Promise<AppleCatalog>): Pick<DataSource, 'allDevices'> & { companies: Map<string, string> } {
   const next = random(77);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
   const companies = new Map<string, string>();
+  /** Position from 0 to 1 that decides about the version of an Apple device. */
+  const positions = new Map<string, number>();
   const others = KINDS.flatMap((kind) =>
     Array.from({ length: Math.ceil((count * kind.share) / 100) }, (_, index): RawDevice => {
       const id = `demo-${kind.prefix.toLowerCase()}-${index}`;
@@ -59,9 +64,11 @@ export function createDemoPlatforms(count: number, companyNames: readonly string
       const syncAge = next();
       const days = syncAge < 0.88 ? next() * 8 : 15 + next() * 120;
       // Newer versions are more frequent.
-      const version = kind.versions[Math.floor(next() ** 1.8 * kind.versions.length)] ?? null;
+      const position = next();
+      const isApple = kind.versions.length === 0;
+      const version = isApple ? '' : (kind.versions[Math.floor(position ** 1.8 * kind.versions.length)] ?? null);
       const withSerial = !personal || next() < 0.3;
-      return {
+      const device = {
         id,
         userId: hasUser ? id : null,
         deviceName: `${kind.prefix}-${2000 + index}`,
@@ -78,13 +85,24 @@ export function createDemoPlatforms(count: number, companyNames: readonly string
         deviceCategoryDisplayName: hasUser ? 'Unknown' : 'Kiosk (Demo)',
         lastSyncDateTime: syncAge > 0.985 ? '0001-01-01T00:00:00Z' : new Date(now - days * DAY).toISOString(),
       };
+      // Only iPads can report either system.
+      if (device.model.startsWith('iPhone')) device.operatingSystem = 'iOS';
+      if (isApple && device.osVersion !== null) positions.set(id, position);
+      return device;
     }),
   );
   return {
     companies,
     allDevices: () => demoList(async (signal) => {
-      await sleep(LIST_MS, signal);
-      return [...windows, ...others];
+      const [catalog] = await Promise.all([loadCatalog(signal).catch(() => null), sleep(LIST_MS, signal)]);
+      signal.throwIfAborted();
+      return [
+        ...windows,
+        ...others.map((device) => {
+          const position = positions.get(device.id);
+          return position === undefined ? device : { ...device, osVersion: demoVersion(catalog, device.operatingSystem === 'macOS' ? 'mac' : 'iphone', device.model ?? '', position) };
+        }),
+      ];
     }),
   };
 }
