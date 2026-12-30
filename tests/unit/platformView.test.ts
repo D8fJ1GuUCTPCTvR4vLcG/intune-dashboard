@@ -249,6 +249,8 @@ describe('product name', () => {
       ['MacBook Pro', 'failed', 1],
       ['MacBook Pro', undefined, 1],
     ]);
+    // The order does not depend on which device answers first.
+    expect(unmatchedModels([...rated].reverse()).map(({ device }) => device.hardware)).toEqual(unmatchedModels(rated).map(({ device }) => device.hardware));
     expect(unmatchedModels(rateDevices([apple('x', 'x')], { ...appleCatalog(), models: {} }, '2026-12-30'))).toHaveLength(1);
     // Without release data, there is nothing to match.
     expect(unmatchedModels([apple('x', 'x')])).toEqual([]);

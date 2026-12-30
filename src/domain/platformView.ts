@@ -82,6 +82,15 @@ export interface UnmatchedModel {
   count: number;
 }
 
+/** Reported product names come first, then the reasons why there is none. */
+function productNameRank({ hardware }: PlatformDevice): string {
+  if (hardware === undefined) return '3';
+  if (hardware === 'failed') return '2';
+  return hardware.productName === UNKNOWN ? '1' : `0${hardware.productName}`;
+}
+
+const order = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);
+
 /** Reported values of the devices whose model Apple's data does not contain, the most frequent first. */
 export function unmatchedModels(devices: readonly PlatformDevice[]): UnmatchedModel[] {
   const models = new Map<string, UnmatchedModel>();
@@ -93,7 +102,7 @@ export function unmatchedModels(devices: readonly PlatformDevice[]): UnmatchedMo
     if (known) known.count += 1;
     else models.set(key, { model, device, count: 1 });
   }
-  return [...models.values()].sort((a, b) => b.count - a.count || (a.model < b.model ? -1 : 1));
+  return [...models.values()].sort((a, b) => b.count - a.count || order(a.model, b.model) || order(productNameRank(a.device), productNameRank(b.device)));
 }
 
 /** Devices that never checked in come first. */
