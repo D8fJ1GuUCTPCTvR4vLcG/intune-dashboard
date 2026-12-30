@@ -8,7 +8,7 @@ import { toPlatformDevice, type HardwareReading, type PlatformDevice } from '../
 import { highlight } from '../../src/domain/search';
 import type { RawDevice } from '../../src/domain/types';
 import { defaultState, formatHash, isFiltered, noDeviceFilters, parseHash, stateForView, VIEWS, type ViewState } from '../../src/domain/view';
-import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, versionStatusOf } from '../../src/ui/labels';
+import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, productNameText, versionStatusOf } from '../../src/ui/labels';
 import { appleCatalog } from './appleCatalog';
 
 const NOW = Date.parse('2026-06-30T12:00:00Z');
@@ -277,6 +277,7 @@ describe.each(LANGUAGE_KEYS)('export in %s', (language) => {
     managedBy: (item: PlatformDevice) => managedByLabel(i18n, item.managedBy),
     ownership: (item: PlatformDevice) => ownershipLabel(i18n, item.ownership),
     compliance: (item: PlatformDevice) => complianceStatus(i18n, item.compliance).label,
+    productName: (item: PlatformDevice) => productNameText(i18n, item, false),
   };
   const columns = platformExportColumns(i18n, labels);
   const german = language === 'de';
@@ -293,8 +294,8 @@ describe.each(LANGUAGE_KEYS)('export in %s', (language) => {
   it('adds the version status of Apple devices and marks estimates', () => {
     const macs = [['26.2 (25C1)', 'Mac mini (2024)'], ['15.2', 'Mac mini (2018)'], ['26.1', 'MacBook Pro'], ['', '']].map(([osVersion = '', model = '']) => device(model, { operatingSystem: 'macOS', osVersion, model }));
     const [header = [], ...rows] = exportRows(rateDevices(macs, appleCatalog(), '2026-12-30'), platformExportColumns(i18n, labels, ({ status }) => versionStatusOf(i18n, status).label));
-    expect(header.slice(8, 11)).toEqual(german ? ['Versionsstatus', 'Neueste Version', 'Tage Rückstand'] : ['Version status', 'Latest version', 'Days behind']);
-    expect(rows.map((row) => row.slice(8, 11))).toEqual([
+    expect(header.slice(10, 13)).toEqual(german ? ['Versionsstatus', 'Neueste Version', 'Tage Rückstand'] : ['Version status', 'Latest version', 'Days behind']);
+    expect(rows.map((row) => row.slice(10, 13))).toEqual([
       [german ? 'Letztes Update einer älteren Hauptversion' : 'Latest update of an older major version', '27.1', 16],
       [german ? 'Keine Sicherheitsupdates mehr (geschätzt)' : 'No more security updates (estimated)', '26.2', 90],
       [german ? 'Veraltet' : 'Outdated', '27.1', 29],
@@ -305,7 +306,24 @@ describe.each(LANGUAGE_KEYS)('export in %s', (language) => {
     expect(cell(1, 'export.versionReason')).toMatch(german ? /^Schätzung: / : /^Estimate: /);
     expect([cell(2, 'apple.latestForModel'), cell(3, 'apple.latestForModel')]).toEqual([i18n.t('versionStatus.unknownModel'), null]);
     // Without release data, the column says so.
-    expect(exportRows([device('x', { operatingSystem: 'macOS' })], platformExportColumns(i18n, labels, () => ''))[1]?.[8]).toBe(i18n.t('apple.noData'));
+    expect(exportRows([device('x', { operatingSystem: 'macOS' })], platformExportColumns(i18n, labels, () => ''))[1]?.[10]).toBe(i18n.t('apple.noData'));
+  });
+
+  it('adds the product name of Apple devices and says what is missing', () => {
+    const macs = ([{ productName: 'MacBookPro18,3' }, { productName: 'Mac99,1' }, { productName: '' }, 'failed', undefined] as HardwareReading[]).map((hardware, index) => ({ ...device(String(index), { operatingSystem: 'macOS', osVersion: '26.2', model: index === 1 ? 'Mac mini (2018)' : 'MacBook Pro' }), hardware }));
+    const [header = [], ...rows] = exportRows(rateDevices(macs, appleCatalog(), '2026-12-30'), platformExportColumns(i18n, labels, () => ''));
+    expect(header.slice(6, 10)).toEqual(german ? ['Modell', 'Produktname', 'Handelsname (aus den Daten von Apple)', 'Seriennummer'] : ['Model', 'Product name', 'Marketing name (from Apple data)', 'Serial number']);
+    expect(rows.map((row) => row.slice(7, 9))).toEqual([
+      ['MacBookPro18,3', 'MacBook Pro (14-inch, 2021)'],
+      ['Mac99,1', null],
+      [german ? 'Nicht gemeldet' : 'Not reported', null],
+      [german ? 'Abruf fehlgeschlagen' : 'Request failed', null],
+      [german ? 'Noch nicht geladen' : 'Not loaded yet', null],
+    ]);
+    const match = rows.map((row) => row[header.indexOf(i18n.t('field.match'))]);
+    expect(match[0]).toBe(i18n.t('match.productName'));
+    expect(match[1]).toBe(`${i18n.t('match.model')}: ${i18n.t('mismatch.notInData', { name: 'Mac99,1' })}`);
+    expect(match[4]).toBe(`${i18n.t('match.none')}: ${i18n.t('mismatch.pending')}`);
   });
 
   it('names missing values and keeps serial numbers as text', () => {

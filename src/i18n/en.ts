@@ -866,6 +866,7 @@ export const en = translation({
   'about.risk': 'Note on the update risk',
   'about.risk.text': 'Calculated by this dashboard, not a Microsoft Defender score.',
   'about.appleData': 'Apple release data as of',
+  'about.provisional': 'Version status and model match of the other devices are provisional',
   'about.estimate': 'Note on the estimate',
   'about.lenovoData': 'Lenovo data as of',
   'about.incomplete': 'Incomplete',

@@ -871,6 +871,7 @@ export const de = {
   'about.risk': 'Hinweis zum Update-Risiko',
   'about.risk.text': 'Vom Dashboard berechnet, keine Bewertung von Microsoft Defender.',
   'about.appleData': 'Stand der Release-Daten von Apple',
+  'about.provisional': 'Versionsstatus und Modellzuordnung der übrigen Geräte sind vorläufig',
   'about.estimate': 'Hinweis zur Schätzung',
   'about.lenovoData': 'Stand der Lenovo-Daten',
   'about.incomplete': 'Unvollständig',

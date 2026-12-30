@@ -11,7 +11,7 @@ import { FILTER_KEYS, isFiltered, noAppFilters, noDeviceFilters, type ViewState 
 import type { I18n } from '../i18n/i18n';
 import type { PlainKey } from '../i18n/types';
 import type { ExportFormat } from './FilterBar';
-import { biosSeverityStatus, biosStatusOf, complianceStatus, FILTER_LABELS, filterValueLabel, managedByLabel, orNotSpecified, orUnknown, osLabel, ownershipLabel, patchStatus, threatStatus, updateRiskStatus, versionLabelOf, versionStatusOf } from './labels';
+import { biosSeverityStatus, biosStatusOf, complianceStatus, FILTER_LABELS, filterValueLabel, managedByLabel, productNameText, orNotSpecified, orUnknown, osLabel, ownershipLabel, patchStatus, threatStatus, updateRiskStatus, versionLabelOf, versionStatusOf } from './labels';
 
 const labelsOf = (i18n: I18n): ExportLabels => ({
   known: (value) => orUnknown(i18n, value),
@@ -81,14 +81,17 @@ export function exportPlatform(format: ExportFormat, platform: Platform, devices
     managedBy: (device: PlatformDevice) => managedByLabel(i18n, device.managedBy),
     ownership: (device: PlatformDevice) => ownershipLabel(i18n, device.ownership),
     compliance: (device: PlatformDevice) => complianceStatus(i18n, device.compliance).label,
+    productName: (device: PlatformDevice) => productNameText(i18n, device, false),
   };
   const columns = platformExportColumns(i18n, labels, isApple(platform) ? ({ status }) => versionStatusOf(i18n, status).label : null);
+  const read = { checked: devices.filter(({ hardware }) => hardware !== undefined).length, count: devices.length };
   const about = describe(context, ['field.devices', devices.length], [
     [t('about.platform'), t(`view.${platform}`)],
     ...(complete ? [] : ([[t('about.incomplete'), t('apps.partial')]] as [string, string][])),
     ...(isApple(platform)
       ? ([
           [t('about.appleData'), apple ? i18n.dateTime(apple.generatedAt) : t('apple.missing')],
+          [t('field.productName'), [t('hardware.progress.text', read), read.checked < read.count ? t('about.provisional') : '', t('productName.note')].filter(Boolean).join('. ')],
           [t('field.versionStatus'), `${t('apple.checkInNote')} ${t('apple.securityNote')}`],
           [t('about.estimate'), t('catalog.estimate', { days: SECURITY_PAUSE_DAYS })],
         ] as [string, string][])

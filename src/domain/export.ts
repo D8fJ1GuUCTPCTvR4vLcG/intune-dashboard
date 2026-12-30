@@ -1,10 +1,10 @@
 // CSV and Excel export of the current view. Both formats share one column definition.
 import type { I18n } from '../i18n/i18n';
-import { latestFor, type AppleRating } from './appleRating';
+import { latestFor, mismatchOf, type AppleRating } from './appleRating';
 import type { App, AppVersion } from './apps';
 import { ageInDays, biosName, type DeviceBios } from './bios';
 import { csvCell } from './csv';
-import type { PlatformDevice } from './platforms';
+import { productNameOf, type PlatformDevice } from './platforms';
 import type { Device } from './types';
 
 export type Cell = string | number | null;
@@ -75,6 +75,16 @@ export interface PlatformExportLabels {
   managedBy: (device: PlatformDevice) => string;
   ownership: (device: PlatformDevice) => string;
   compliance: (device: PlatformDevice) => string;
+  /** Product name, or why there is none. */
+  productName: (device: PlatformDevice) => string;
+}
+
+/** What the version status is based on. Says for each device whether its product name was loaded, because a CSV file has no second sheet. */
+function matchText({ t }: Pick<Texts, 't'>, device: PlatformDevice): string {
+  const by = device.rating?.match.by;
+  const mismatch = mismatchOf(device);
+  const reasons = [mismatch && t(`mismatch.${mismatch}`, { name: productNameOf(device) }), device.rating?.match.contradiction && t('match.contradiction')].filter(Boolean).join(' ');
+  return [by && t(`match.${by}`), reasons].filter(Boolean).join(': ');
 }
 
 /** Columns of the version status. The names of estimated values say so. */
@@ -94,6 +104,7 @@ function versionColumns({ t, text }: Texts, statusOf: (rating: AppleRating) => s
       { header: t('apple.latestForModel'), width: 14, value: rated((rating) => rating.latestForModel?.version ?? (rating.status === 'notAssessable' ? null : t('versionStatus.unknownModel'))) },
       { header: t('apple.latestOverall'), width: 14, value: rated((rating) => rating.latestOverall?.version ?? null) },
       { header: t('apple.lastSecurity'), width: 14, value: rated((rating) => rating.lastSecurity) },
+      { header: t('field.match'), width: 60, value: (device) => matchText({ t }, device) },
       { header: t('export.versionReason'), width: 70, value: rated(({ reason, notes }) => [reason, ...notes].map(text).join(' ')) },
     ],
   };
@@ -103,6 +114,12 @@ function versionColumns({ t, text }: Texts, statusOf: (rating: AppleRating) => s
 export function platformExportColumns(texts: Texts, labels: PlatformExportLabels, statusOf: ((rating: AppleRating) => string) | null = null): Column<PlatformDevice>[] {
   const { t } = texts;
   const version = statusOf ? versionColumns(texts, statusOf) : { table: [], details: [] };
+  const model: Column<PlatformDevice>[] = statusOf
+    ? [
+        { header: t('field.productName'), width: 20, value: labels.productName },
+        { header: t('field.marketingName'), width: 38, value: ({ rating }) => rating?.match.marketingName ?? null },
+      ]
+    : [];
   return [
     { header: t('field.device'), width: 22, value: (d) => labels.known(d.name) },
     { header: t('field.managedBy'), width: 18, value: labels.managedBy },
@@ -111,6 +128,7 @@ export function platformExportColumns(texts: Texts, labels: PlatformExportLabels
     { header: t('field.osVersion'), width: 22, value: (d) => labels.known(d.osVersion) },
     { header: t('field.lastSync'), width: 22, value: (d) => d.lastSync ?? t('value.never') },
     { header: t('field.model'), width: 22, value: (d) => labels.known(d.model) },
+    ...model,
     { header: t('field.serialNumber'), width: 18, value: (d) => d.serialNumber || t('value.notAvailable') },
     ...version.table,
     { header: t('field.primaryUser'), width: 30, value: (d) => d.upn || d.user },
