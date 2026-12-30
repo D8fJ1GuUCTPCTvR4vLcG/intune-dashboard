@@ -115,6 +115,8 @@ export const devicePages = (value: object[], size: number): Responder => (url) =
   const more = index * size < value.length;
   return { body: { value: value.slice((index - 1) * size, index * size), ...(more ? { '@odata.nextLink': `${url.origin}${url.pathname}?others&$skiptoken=${index + 1}` } : {}) } };
 };
+/** Answers like Intune: it accepts "ne", but treats it like "eq", so the list then contains Windows devices only. */
+const everyDevice: Responder = (url, call) => devicePages(/operatingSystem (ne|eq) 'Windows'/.test(url.searchParams.get('$filter') ?? '') ? DEVICES : [...DEVICES, ...OTHERS], 6)(url, call);
 /** Invented devices for tests with many of them, a third for each platform. */
 export const manyOthers = (count: number) =>
   Array.from({ length: count }, (_, index) => other(`long-${index}`, ['macOS', 'iOS', 'Android'][index % 3] ?? '', 1000 + index, { osVersion: `${10 + (index % 17)}.${index % 5}` }));
@@ -292,7 +294,7 @@ export async function mock(page: Page, scenario: Scenario = {}) {
     if (/^\/beta\/deviceManagement\/managedDevices\/[^/]+\/detectedApps$/.test(url.pathname)) return reply(route, url, url.pathname, scenario.deviceApps ?? deviceAppsReply);
     if (url.pathname === '/v1.0/deviceManagement/detectedApps') return reply(route, url, 'apps', scenario.apps ?? appsReply);
     if (/^\/v1\.0\/deviceManagement\/detectedApps\/[^/]+\/managedDevices$/.test(url.pathname)) return reply(route, url, url.pathname, scenario.appDevices ?? appDevicesReply);
-    if (isOthers(url)) return reply(route, url, 'others', scenario.others ?? devicePages(OTHERS, 5));
+    if (isOthers(url)) return reply(route, url, 'others', scenario.others ?? everyDevice);
     if (url.pathname === '/v1.0/deviceManagement/managedDevices') return reply(route, url, 'devices', scenario.devices ?? list(DEVICES));
     if (url.pathname === '/v1.0/users') return reply(route, url, 'users', scenario.users ?? list([1, 2, 3].map((index) => ({ id: userId(index), companyName: index === 2 ? 'Fabrikam AG' : 'Contoso GmbH' }))));
     if (url.pathname === '/v1.0/organization') return reply(route, url, 'organization', list([{ id: TENANT, displayName: 'Testmandant' }]));

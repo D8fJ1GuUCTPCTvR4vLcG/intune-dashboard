@@ -601,15 +601,15 @@ export const en = translation({
 
   // Views for macOS, iOS/iPadOS and Android
   'platform.devices': '{platform} devices',
-  'platform.loading': 'Loading the devices of all platforms except Windows…',
-  'platform.loaded': { one: '{count} device of all platforms except Windows loaded.', other: '{count} devices of all platforms except Windows loaded.' },
+  'platform.loading': 'Loading the devices of all platforms…',
+  'platform.loaded': { one: '{count} device loaded, including Windows.', other: '{count} devices loaded, including Windows.' },
   'platform.cancelled': { one: 'Loading the devices was canceled. {count} device is loaded.', other: 'Loading the devices was canceled. {count} devices are loaded.' },
   'platform.failed': 'Devices could not be loaded',
   'platform.stopped': 'Loading the devices was interrupted',
   'platform.kept': { one: '{count} loaded device is kept.', other: '{count} loaded devices are kept.' },
   'platform.companiesLoading': 'The companies of the primary users are still loading.',
   'platform.unassigned': { one: '{count} device belongs to no view: {systems}.', other: '{count} devices belong to no view: {systems}.' },
-  'platform.none': 'No {platform} devices are enrolled in Intune in this tenant.',
+  'platform.none': { one: 'Intune returned {count} device of all platforms for your account, but none with {platform}.', other: 'Intune returned {count} devices of all platforms for your account, but none with {platform}.' },
   'platform.total.foot': 'in the current selection',
   'platform.share': { one: '{share} of {count} device', other: '{share} of {count} devices' },
   'platform.personal': 'Personal devices',

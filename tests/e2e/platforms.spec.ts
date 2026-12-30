@@ -55,8 +55,9 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       expect((await cells(page, 0)).slice(1, 4)).toEqual(['googleCloudDevicePolicyController', t('ownership.unknown'), t('compliance.unknown')]);
       expect((await cells(page, 1)).slice(1, 5)).toEqual([t('value.unknown'), t('ownership.personal'), t('compliance.compliant'), t('value.unknown')]);
 
-      // Two pages for all three views, and the Windows figures are the same as before.
+      // Two pages for all three views, without a filter that Intune answers incompletely, and the Windows figures are the same as before.
       expect(others()).toHaveLength(2);
+      expect(others().filter(({ url }) => url.searchParams.has('$filter'))).toEqual([]);
       // Leaving for a Windows view cancels a request that is still running.
       await expect(page.getByText(t('platform.companiesLoading'))).toHaveCount(0);
       await open(page, 'overview');
@@ -155,19 +156,19 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       expect(second?.split(separator)[7]).toBe(t('value.notAvailable'));
     });
 
-    test('reads all devices if Graph rejects the filter', async ({ page }) => {
-      const all = devicePages([...DEVICES, ...OTHERS], 5);
-      const { others } = await mock(page, { others: (url, call) => (url.searchParams.has('$filter') ? error(400, 'BadRequest')(url, call) : all(url, call)) });
+    test('says how many devices Intune returned if only Windows is among them', async ({ page }) => {
+      await mock(page, { others: list(DEVICES) });
       await enter(page, '#/macos');
-      await expect(names(page)).toHaveText(['MAC-2', 'MAC-1']);
-      await expect(banner(page, t('platform.unassigned', { count: 1, systems: 'Linux (1)' }))).toBeVisible();
-      expect(others()).toHaveLength(4);
+      for (const view of ['macos', 'ios', 'android'] as const) {
+        await open(page, view);
+        await expect(page.getByText(t('platform.none', { count: 4, platform: t(`view.${view}`) }))).toBeVisible();
+      }
     });
 
     test('says when a platform has no devices', async ({ page }) => {
       await mock(page, { others: list(OTHERS.filter(({ id }) => !id.startsWith('and'))) });
       await enter(page, '#/android');
-      await expect(page.getByText(t('platform.none', { platform: 'Android' }))).toBeVisible();
+      await expect(page.getByText(t('platform.none', { count: 6, platform: 'Android' }))).toBeVisible();
       await expect(page.locator('.filterbar')).toHaveCount(0);
       await open(page, 'macos');
       await expect(names(page)).toHaveCount(2);
@@ -234,7 +235,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
     });
 
     test('asks for the company of users without a Windows device only', async ({ page }) => {
-      const { graph } = await mock(page, { others: list(OTHERS), users: (url) => ({ body: { value: (url.searchParams.get('$filter')?.match(/[0-9a-f-]{36}/g) ?? []).map((id) => ({ id, companyName: id.endsWith('6') ? 'Northwind' : 'Contoso GmbH' })) } }) });
+      const { graph } = await mock(page, { users: (url) => ({ body: { value: (url.searchParams.get('$filter')?.match(/[0-9a-f-]{36}/g) ?? []).map((id) => ({ id, companyName: id.endsWith('6') ? 'Northwind' : 'Contoso GmbH' })) } }) });
       await enter(page, '#/overview');
       await expect(tile(page, t('kpi.total'))).toHaveText('4');
       await open(page, 'android');

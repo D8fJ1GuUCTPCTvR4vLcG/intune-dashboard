@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { toPlatformDevice, type PlatformDevice } from '../domain/platforms';
+import { platformOf, toPlatformDevice, type PlatformDevice } from '../domain/platforms';
 import type { RawDevice } from '../domain/types';
 import { NotGrantedError, toProblem, type Problem } from './problems';
 import type { DataSource } from './source';
@@ -27,9 +27,11 @@ const NO_NAMES: Names = new Map();
  * for the first time, and stays in memory only.
  */
 export function usePlatforms(source: DataSource, active: boolean, windowsCompanies: Loadable<Map<string, string>>): PlatformsData {
-  const list = usePagedList(source.otherDevices, active);
+  const list = usePagedList(source.allDevices, active);
   const { reload: reloadList, loading } = list;
-  const { entries } = list.shown;
+  // The list also contains the Windows devices. Their users were already asked for.
+  const all = list.shown.entries;
+  const entries = useMemo(() => all?.filter(({ operatingSystem }) => platformOf(operatingSystem) !== 'windows') ?? null, [all]);
   const [companies, setCompanies] = useState<{ of: RawDevice[] | null; names: Names; problem: Problem | null }>({ of: null, names: NO_NAMES, problem: null });
   /** Users whose company was read. Many of them have none. */
   const asked = useRef(new Set<string>());

@@ -606,15 +606,15 @@ export const de = {
 
   // Views for macOS, iOS/iPadOS and Android
   'platform.devices': '{platform}-Geräte',
-  'platform.loading': 'Geräte mit anderen Plattformen als Windows werden geladen …',
-  'platform.loaded': { one: '{count} Gerät mit einer anderen Plattform als Windows geladen.', other: '{count} Geräte mit anderen Plattformen als Windows geladen.' },
+  'platform.loading': 'Geräte aller Plattformen werden geladen …',
+  'platform.loaded': { one: '{count} Gerät geladen, einschließlich Windows.', other: '{count} Geräte geladen, einschließlich Windows.' },
   'platform.cancelled': { one: 'Das Laden der Geräte wurde abgebrochen. {count} Gerät ist geladen.', other: 'Das Laden der Geräte wurde abgebrochen. {count} Geräte sind geladen.' },
   'platform.failed': 'Geräte konnten nicht geladen werden',
   'platform.stopped': 'Das Laden der Geräte wurde unterbrochen',
   'platform.kept': { one: '{count} geladenes Gerät bleibt erhalten.', other: '{count} geladene Geräte bleiben erhalten.' },
   'platform.companiesLoading': 'Die Firmen der Hauptbenutzer werden noch geladen.',
   'platform.unassigned': { one: '{count} Gerät gehört zu keiner Ansicht: {systems}.', other: '{count} Geräte gehören zu keiner Ansicht: {systems}.' },
-  'platform.none': 'In diesem Mandanten sind keine Geräte mit {platform} in Intune registriert.',
+  'platform.none': { one: 'Intune hat für Ihr Konto {count} Gerät aller Plattformen geliefert, aber keines mit {platform}.', other: 'Intune hat für Ihr Konto {count} Geräte aller Plattformen geliefert, aber keines mit {platform}.' },
   'platform.total.foot': 'in der aktuellen Auswahl',
   'platform.share': { one: '{share} von {count} Gerät', other: '{share} von {count} Geräten' },
   'platform.personal': 'Private Geräte',

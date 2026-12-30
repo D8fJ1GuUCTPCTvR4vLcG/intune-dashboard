@@ -7,7 +7,7 @@ import type { Snapshot } from '../domain/snapshots';
 import type { RawDevice, ReleaseCatalog } from '../domain/types';
 import { fetchBiosVersion, fetchSkuNumbers, listDeviceApps } from '../graph/beta';
 import { PATIENCE, type GraphOptions } from '../graph/client';
-import { fetchAlerts, fetchCompanies, fetchDevices, fetchTenantName, listAppDevices, listDetectedApps, listOtherDevices } from '../graph/endpoints';
+import { fetchAlerts, fetchCompanies, fetchDevices, fetchTenantName, listAppDevices, listDetectedApps, listAllDevices } from '../graph/endpoints';
 import type { PagedLoad } from '../graph/paged';
 import { createThrottle } from '../graph/throttle';
 import { loadBiosCatalog } from './biosCatalog';
@@ -33,8 +33,8 @@ export interface DataSource {
   catalog: (signal: AbortSignal) => Promise<ReleaseCatalog>;
   tenantName: (context: LoadContext) => Promise<string | null>;
   devices: (context: LoadContext, onProgress: (count: number) => void) => Promise<RawDevice[]>;
-  /** Devices of all platforms, possibly including Windows. Only loaded when needed. */
-  otherDevices: () => ResumableList<RawDevice>;
+  /** Devices of all platforms, including Windows. Only loaded when needed. */
+  allDevices: () => ResumableList<RawDevice>;
   skus: (context: LoadContext) => Promise<Map<string, number>>;
   companies: (userIds: Set<string>, context: LoadContext) => Promise<Map<string, string>>;
   alerts: (context: LoadContext) => Promise<{ items: RawAlert[]; truncated: boolean }>;
@@ -81,7 +81,7 @@ export function createGraphSource(auth: AuthService, tenantId: string): DataSour
     catalog: loadReleaseCatalog,
     tenantName: (context) => fetchTenantName(options('core', context)),
     devices: (context, onProgress) => fetchDevices(intune(context), onProgress),
-    otherDevices: () => patient(listOtherDevices()),
+    allDevices: () => patient(listAllDevices()),
     skus: (context) => fetchSkuNumbers(intune(context)),
     companies: (userIds, context) => fetchCompanies(userIds, options('company', context)),
     alerts: (context) => fetchAlerts(options('alerts', context)),

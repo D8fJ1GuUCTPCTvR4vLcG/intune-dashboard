@@ -45,11 +45,11 @@ const FIRST = ['Lena', 'Milo', 'Nora', 'Oskar', 'Paula', 'Quirin', 'Rosa', 'Samu
 const LAST = ['Muster', 'Beispiel', 'Demo', 'Probe', 'Test', 'Vorlage'];
 
 /** Uses its own random numbers, so that the Windows devices of the demo stay the same. */
-export function createDemoPlatforms(count: number, companyNames: readonly string[], now: number): Pick<DataSource, 'otherDevices'> & { companies: Map<string, string> } {
+export function createDemoPlatforms(count: number, companyNames: readonly string[], now: number, windows: readonly RawDevice[]): Pick<DataSource, 'allDevices'> & { companies: Map<string, string> } {
   const next = random(77);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
   const companies = new Map<string, string>();
-  const devices = KINDS.flatMap((kind) =>
+  const others = KINDS.flatMap((kind) =>
     Array.from({ length: Math.ceil((count * kind.share) / 100) }, (_, index): RawDevice => {
       const id = `demo-${kind.prefix.toLowerCase()}-${index}`;
       const personal = next() < kind.personal;
@@ -82,9 +82,9 @@ export function createDemoPlatforms(count: number, companyNames: readonly string
   );
   return {
     companies,
-    otherDevices: () => demoList(async (signal) => {
+    allDevices: () => demoList(async (signal) => {
       await sleep(LIST_MS, signal);
-      return devices;
+      return [...windows, ...others];
     }),
   };
 }

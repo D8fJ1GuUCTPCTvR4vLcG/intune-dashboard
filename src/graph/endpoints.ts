@@ -52,15 +52,11 @@ export async function fetchDevices(options: GraphOptions, onProgress: (count: nu
 }
 
 /**
- * Devices of all platforms except Windows in one list. Requires DeviceManagementManagedDevices.Read.All.
- * The reference names neither this filter nor all operating systems, so the caller has to check the platform of every
- * device. A list of known names would lose the devices with any other name.
+ * Devices of all platforms, including Windows. Requires DeviceManagementManagedDevices.Read.All.
+ * The list has no filter on purpose. In a real tenant, "ne 'Windows'" was accepted, but the answer contained no device
+ * of another platform. A list of known names would lose the devices with any other name.
  */
-export function listOtherDevices(): PagedLoad<RawDevice> {
-  const $select = OTHER_DEVICE_FIELDS.join(',');
-  const path = '/v1.0/deviceManagement/managedDevices';
-  return createPagedLoad(query(path, { $select, $filter: "operatingSystem ne 'Windows'" }), query(path, { $select }));
-}
+export const listAllDevices = (): PagedLoad<RawDevice> => createPagedLoad(query('/v1.0/deviceManagement/managedDevices', { $select: OTHER_DEVICE_FIELDS.join(',') }));
 
 /**
  * "Discovered apps" of the whole tenant, one entry per version. Requires DeviceManagementManagedDevices.Read.All.

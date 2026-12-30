@@ -134,7 +134,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
     };
   });
 
-  const platforms = createDemoPlatforms(count, COMPANIES.map(([name]) => name), now);
+  const platforms = createDemoPlatforms(count, COMPANIES.map(([name]) => name), now, devices.map((device) => device.raw));
   let catalog: Promise<ReleaseCatalog> | null = null;
   const loadCatalog = (signal: AbortSignal) => {
     catalog ??= loadReleaseCatalog(signal).catch((error: unknown) => {
@@ -157,7 +157,7 @@ export function createDemoSource(count: number, now = Date.now()): DataSource {
       return devices.map((device) => ({ ...device.raw, osVersion: osVersionOn(device, releases, now) }));
     },
     skus: () => Promise.resolve(skus),
-    otherDevices: platforms.otherDevices,
+    allDevices: platforms.allDevices,
     companies: () => Promise.resolve(new Map([...companies, ...platforms.companies])),
     alerts: () => Promise.resolve({ items: alerts, truncated: false }),
     biosCatalog: () => Promise.resolve(demoBiosCatalog(now)),

@@ -173,7 +173,7 @@ Sign-in requests the core permissions only. The optional ones are requested from
 | Content | Source | Licence | Fallback |
 |---|---|---|---|
 | Devices, compliance, serial number, ownership | Graph v1.0 `GET /deviceManagement/managedDevices` | Intune | Error state with the cause |
-| Devices with macOS, iOS/iPadOS and Android | The same endpoint with another filter, see [below](#macos-iosipados-and-android) | Intune | Error state in the view |
+| Devices with macOS, iOS/iPadOS and Android | The same endpoint without a filter, see [below](#macos-iosipados-and-android) | Intune | Error state in the view |
 | Edition | Graph **beta** `GET /deviceManagement/managedDevices?$select=id,skuNumber` | Intune | Edition "unknown" |
 | Company | Graph v1.0 `GET /users?$select=id,companyName` | Entra ID | Intune device category, then "Unbekannt" |
 | Tenant name | Graph v1.0 `GET /organization` | – | Tenant ID only |
@@ -249,7 +249,7 @@ The three views show the current state only. These devices are not part of the k
 
 **Loading** ([`src/data/usePlatforms.ts`](src/data/usePlatforms.ts)). One list of `GET /v1.0/deviceManagement/managedDevices` serves all three views. It is read when one of them is opened for the first time.
 
-- The filter `operatingSystem ne 'Windows'` keeps the list short. The Graph reference names neither this filter nor the possible operating systems, so the app also checks every device in the browser. If Graph rejects the filter with HTTP 400, the app reads all devices.
+- The list has no filter and therefore also contains the Windows devices, which the app leaves out. With `operatingSystem ne 'Windows'`, the views stayed empty in a real tenant on 2026-12-30, although devices were enrolled. According to [one report](https://techcommunity.microsoft.com/idea/microsoft365developerplatform/error-filter-with-manageddevices-operatingsystem/3092210), Intune then returns only Windows devices. The Graph reference names no filter for this property.
 - The list behaves like the list of apps: loaded pages are shown at once and kept, loading can be canceled and continued, and it pauses while a Windows view is open. All requests share the [throttling](#throttling) with the other requests to Intune.
 - **Refresh** discards the list only if it was loaded before. It is read again as soon as one of the three views is open.
 - The companies of the primary users are read after the list, and only for users that the Windows devices do not already cover. Without `User.Read.All`, the device category is used.
@@ -285,7 +285,7 @@ The names Intune, Co-managed and ConfigMgr come from the page on [tenant attach]
 - Excel can read a serial number such as `00123` in a CSV file as a number. The Excel export keeps it as text.
 - Security alerts cover all platforms, but they are only linked to Windows devices, see [Known limitations](#known-limitations).
 
-**Simulated** on 2026-12-30 in Chrome with 10,000 synthetic devices across the three platforms and answers after 40 ms:
+**Simulated** on 2026-12-30 in Chrome with 10,000 synthetic devices across the three platforms, without Windows devices, and answers after 40 ms:
 
 | Entries per page | Requests for devices | First devices | Complete list | With companies | JavaScript memory | Longest block |
 |---|---|---|---|---|---|---|
@@ -467,7 +467,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Languages:** the end-to-end tests open every view, dialog and error state with a German, an English and an unsupported browser language and search all visible texts and labels for the other language. Unit tests compare the dictionaries and find texts that are written directly in the code.
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45). The administrator also confirmed that the live site works in English with a real account (version 2026.12.29.60).
 - **Installed apps:** automated tests use synthetic data only. Loading the complete list despite throttling was confirmed in a real tenant on 2026-12-30. A comparison with Discovered apps in the Intune admin center is still open.
-- **macOS, iOS/iPadOS and Android:** automated tests use synthetic data only. The filter and the number of devices have not been compared with a real tenant yet.
+- **macOS, iOS/iPadOS and Android:** automated tests use synthetic data only. The first version showed no devices in a real tenant because of its filter, see [above](#macos-iosipados-and-android). The number of devices has not been compared with the Intune admin center yet.
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations

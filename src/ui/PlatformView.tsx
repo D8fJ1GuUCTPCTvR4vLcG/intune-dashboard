@@ -146,7 +146,7 @@ export function PlatformView({ platform, data, all, devices, filters, state, upd
       )}
       {all.length === 0 && list.shown.complete && (
         <Card title={t('platform.devices', { platform: name })}>
-          <Empty>{t('platform.none', { platform: name })}</Empty>
+          <Empty>{t('platform.none', { count: list.shown.entries?.length ?? 0, platform: name })}</Empty>
         </Card>
       )}
       {all.length > 0 && (
