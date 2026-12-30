@@ -1,5 +1,5 @@
 // Synthetic app inventory for the demo mode. Vendors, apps and versions are invented.
-import type { DataSource } from '../data/source';
+import type { AppList, DataSource } from '../data/source';
 import type { RawApp } from '../domain/apps';
 import { GraphError, sleep } from '../graph/client';
 import { random } from './random';
@@ -88,18 +88,29 @@ export function createDemoApps(devices: readonly { id: string; deviceName?: stri
   };
 
   const calls = new Map<string, number>();
+  /** Answers in one piece. */
+  const list = <T,>(read: (signal: AbortSignal) => Promise<T[]>): AppList<T> => {
+    let items: T[] = [];
+    return {
+      get count() {
+        return items.length;
+      },
+      get items() {
+        return items;
+      },
+      load: async ({ signal }) => (items = await read(signal)),
+    };
+  };
   return {
-    detectedApps: async ({ signal }, onProgress) => {
+    detectedApps: () => list(async (signal) => {
       await sleep(LIST_MS, signal);
-      const { entries } = build();
-      onProgress(entries.length);
-      return entries;
-    },
-    appDevices: async (entryId, { signal }) => {
+      return build().entries;
+    }),
+    appDevices: (entryId) => list(async (signal) => {
       await sleep(LIST_MS, signal);
       return build().perEntry.get(entryId) ?? [];
-    },
-    deviceApps: async (deviceId, { signal }) => {
+    }),
+    deviceApps: (deviceId) => list(async (signal) => {
       await sleep(RESPONSE_MS, signal);
       if (failsAtFirst(Number(deviceId.replace(/\D/g, '')))) {
         // Every second attempt succeeds, so that a retry can be tried out.
@@ -108,6 +119,6 @@ export function createDemoApps(devices: readonly { id: string; deviceName?: stri
         if (call % 2 === 1) throw new GraphError('server', 503, 'demo');
       }
       return build().perDevice.get(deviceId) ?? [];
-    },
+    }),
   };
 }

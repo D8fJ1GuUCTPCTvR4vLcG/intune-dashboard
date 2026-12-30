@@ -8,15 +8,15 @@ const context = { signal: new AbortController().signal, onThrottle: () => undefi
 describe('demo apps', () => {
   it('contains the special cases and matches the single devices', async () => {
     const demo = createDemoApps(devices);
-    const { apps, unknownPlatform } = groupTenantApps(await demo.detectedApps(context, () => undefined));
+    const { apps, unknownPlatform } = groupTenantApps(await demo.detectedApps().load(context));
     expect(unknownPlatform).toBe(2);
     expect(apps.length).toBeGreaterThan(80);
     expect(apps.some((app) => app.publisher === '')).toBe(true);
     expect(apps.some((app) => app.newest === null && app.versionCount > 1)).toBe(true);
     expect(apps.some((app) => app.versions.some((version) => version.version === ''))).toBe(true);
 
-    await expect(demo.deviceApps('demo-31', context)).rejects.toMatchObject({ kind: 'server' });
-    const readings = await Promise.all(devices.map(async ({ id }) => [id, (await demo.deviceApps(id, context)).map(toInstalledApp)] as const));
+    await expect(demo.deviceApps('demo-31').load(context)).rejects.toMatchObject({ kind: 'server' });
+    const readings = await Promise.all(devices.map(async ({ id }) => [id, (await demo.deviceApps(id).load(context)).map(toInstalledApp)] as const));
     expect(readings[13]?.[1]).toEqual([]);
     const figures = (list: typeof apps) => new Map(list.map((app) => [app.key, app.installations]));
     const [tenant, single] = [figures(apps), figures(groupDeviceApps(readings))];

@@ -59,7 +59,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
-      // The answers stay in memory until the next refresh.
+      // The answers stay in memory until they are loaded again on request.
       await versions.first().click();
       await expect(deviceRows(page)).toHaveCount(2);
       await page.keyboard.press('Escape');
@@ -67,7 +67,12 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       await open(page, 'apps');
       await expectTiles(page, ['3', '5', '2', '2']);
       expect(apps()).toHaveLength(3);
+      const devices = () => graph().filter(({ url }) => url.pathname === '/v1.0/deviceManagement/managedDevices').length;
       await page.getByRole('button', { name: t('header.refresh') }).click();
+      await expect.poll(devices).toBe(2);
+      await expectTiles(page, ['3', '5', '2', '2']);
+      expect(apps()).toHaveLength(3);
+      await page.getByRole('button', { name: t('apps.reload') }).click();
       await expect.poll(() => apps().length).toBe(5);
       await expectTiles(page, ['3', '5', '2', '2']);
       expect(graph().every(({ method }) => method === 'GET')).toBe(true);
@@ -239,15 +244,15 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       expect(new Set(deviceApps()).size).toBe(13);
     });
 
-    test('cancels the tenant-wide list and loads it again', async ({ page }) => {
+    test('cancels the tenant-wide list and continues with the missing page', async ({ page }) => {
       const { apps } = await mock(page, { apps: (url, call) => ({ delay: call === 1 ? 0 : call === 2 ? 5000 : 0, ...appsReply(url, call) }) });
       await enter(page);
       await expect(banner(page, t('apps.loaded', { count: 4 }))).toBeVisible();
       await page.getByRole('button', { name: t('action.cancel') }).click();
-      await expect(banner(page, t('apps.cancelled'))).toBeVisible();
-      await page.getByRole('button', { name: t('apps.load') }).click();
+      await expect(banner(page, t('apps.cancelled', { count: 4 }))).toBeVisible();
+      await page.getByRole('button', { name: t('apps.continue') }).click();
       await expectTiles(page, ['3', '5', '2', '2']);
-      expect(apps()).toHaveLength(4);
+      expect(apps()).toHaveLength(3);
     });
 
     for (const [name, scenario, expected] of [
@@ -273,9 +278,9 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
         deviceApps: (url, call) => (url.pathname.includes('device-1/') && call === 1 ? throttled : deviceAppsReply(url, call)),
       });
       await enter(page);
-      await expect(banner(page, t('app.throttled', { count: 1 }))).toBeVisible();
+      await expect(banner(page, t('app.throttled'))).toBeVisible();
       await expectTiles(page, ['3', '5', '2', '2']);
-      await expect(banner(page, t('app.throttled', { count: 1 }))).toHaveCount(0);
+      await expect(banner(page, t('app.throttled'))).toHaveCount(0);
       expect(apps()).toHaveLength(3);
       await app(page, 'Test Tool').click();
       await page.locator('.versions .hbar').click();
@@ -284,9 +289,10 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
       await expect(deviceRows(page)).toHaveText([/^TEST-1/, /^TEST-4/]);
       await page.keyboard.press('Escape');
       await evaluate(page, 4).click();
-      await expect(banner(page, t('app.throttled', { count: 1 }))).toBeVisible();
+      await expect(banner(page, t('app.throttled'))).toBeVisible();
+      // After two pauses, the requests are sent slowly.
+      await expect(page.locator('.progress')).toHaveCount(0, { timeout: 20_000 });
       await expectTiles(page, ['3', '5', '2', '2']);
-      await expect(banner(page, t('app.throttled', { count: 1 }))).toHaveCount(0);
     });
 
     test('stops the evaluation when the role is missing', async ({ page }) => {
@@ -311,6 +317,7 @@ for (const [language, locale] of [['de', 'de-DE'], ['en', 'en-US']] as const) {
     test('states the data basis in every export', async ({ page }) => {
       await mock(page);
       await enter(page, '#/apps?company=Contoso+GmbH');
+      await page.getByRole('button', { name: t('apps.loadTenant') }).click();
       await expectTiles(page, ['3', '5', '2', '2']);
       const save = async (index: number, root = page.locator('.filterbar')) => {
         await root.getByRole('button', { name: t('exportMenu.button') }).click();

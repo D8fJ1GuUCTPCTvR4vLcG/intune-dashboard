@@ -49,24 +49,6 @@ describe('readEach', () => {
     expect(reader.mock.calls.length).toBeLessThanOrEqual(20);
   });
 
-  it('pauses all requests while the service throttles', async () => {
-    const pause = vi.fn((milliseconds: number) => {
-      vi.setSystemTime(Date.now() + milliseconds);
-      return Promise.resolve();
-    });
-    vi.useFakeTimers({ toFake: ['Date'] });
-    const { readings, options, onThrottle } = setup(() => Promise.resolve('1.0'));
-    const read = (id: string, context: { onThrottle: (seconds: number) => void }) => {
-      if (id === 'device-0') context.onThrottle(7);
-      return options.read(id);
-    };
-    await readEach(ids(30), { ...options, read, sleep: pause });
-    vi.useRealTimers();
-    expect(onThrottle).toHaveBeenCalledWith(7);
-    expect(pause).toHaveBeenCalledWith(7000, expect.any(AbortSignal));
-    expect(readings.size).toBe(30);
-  });
-
   it('starts no further request after cancellation', async () => {
     const { reader, controller, options } = setup(async (id) => {
       await Promise.resolve();

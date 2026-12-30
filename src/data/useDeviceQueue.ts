@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { toProblem, type Problem } from './problems';
-import { readEach } from './queue';
+import { isThrottled, readEach } from './queue';
 import type { LoadContext } from './source';
 
 export interface DeviceQueue<T> {
@@ -8,10 +8,11 @@ export interface DeviceQueue<T> {
   results: ReadonlyMap<string, T | 'failed'>;
   /** Why loading stopped. */
   problem: Problem | null;
-  throttledSeconds: number | null;
+  /** Time in milliseconds until which Graph wants no request. */
+  throttledUntil: number | null;
   /** Counts retries and resets, for data that is loaded together with the devices. */
   attempt: number;
-  /** Reads failed devices again. */
+  /** Reads failed and missing devices. */
   retry: () => void;
   /** Forgets everything, so that it is read again when it is needed. */
   reset: () => void;
@@ -28,7 +29,7 @@ export function useDeviceQueue<T>(read: (deviceId: string, context: LoadContext)
   const store = useRef(new Map<string, T | 'failed'>());
   const [results, setResults] = useState<DeviceQueue<T>['results']>(new Map());
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [throttledSeconds, setThrottled] = useState<number | null>(null);
+  const [throttledUntil, setThrottled] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(
@@ -42,7 +43,7 @@ export function useDeviceQueue<T>(read: (deviceId: string, context: LoadContext)
       const onThrottle = (seconds: number) => {
         if (signal.aborted) return;
         pausedUntil = Date.now() + seconds * 1000;
-        setThrottled(seconds);
+        setThrottled(pausedUntil);
       };
       const redraw = () => {
         clearTimeout(timer);
@@ -61,7 +62,8 @@ export function useDeviceQueue<T>(read: (deviceId: string, context: LoadContext)
       readEach(missing, { read, onResult: add, onFailure: (id) => add(id, 'failed'), signal, onThrottle })
         .catch((error: unknown) => {
           if (signal.aborted) return;
-          for (const id of missing) if (!store.current.has(id)) store.current.set(id, 'failed');
+          // Throttled devices did not fail. They are only still missing.
+          if (!isThrottled(error)) for (const id of missing) if (!store.current.has(id)) store.current.set(id, 'failed');
           setProblem(toProblem(error, 'core'));
         })
         .finally(() => {
@@ -93,5 +95,5 @@ export function useDeviceQueue<T>(read: (deviceId: string, context: LoadContext)
   const retry = useCallback(() => restart((result) => result !== 'failed'), [restart]);
   const reset = useCallback(() => restart(() => false), [restart]);
 
-  return { results, problem, throttledSeconds, attempt, retry, reset };
+  return { results, problem, throttledUntil, attempt, retry, reset };
 }

@@ -185,7 +185,7 @@ for (const { locale, language, format } of BROWSERS) {
       ['missing role', { devices: error(403, 'Forbidden'), alerts: error(403, 'Forbidden') }, t('problem.forbidden.core')],
       ['expired session', { devices: error(401, 'InvalidAuthenticationToken') }, t('auth.expired.title')],
       ['failed service', { devices: error(400, 'BadRequest') }, t('problem.unavailable.service')],
-      ['throttling', { devices: (_, call) => (call === 1 ? { status: 429, headers: { 'Retry-After': '2' } } : { body: { value: DEVICES } }) }, t('app.throttled', { count: 2 })],
+      ['throttling', { devices: (_, call) => (call === 1 ? { status: 429, headers: { 'Retry-After': '2' } } : { body: { value: DEVICES } }) }, t('app.throttled')],
       ['empty tenant', { devices: list([]), beta: list([]) }, t('app.noDevices')],
       ['missing optional data', { users: error(403, 'Authorization_RequestDenied'), alerts: error(403, 'Forbidden'), beta: error(400, 'BadRequest') }, t('app.editionUnavailable')],
     ] satisfies [string, Scenario, string][]) {

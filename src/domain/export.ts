@@ -97,18 +97,26 @@ export const biosExportColumns = ({ t, text }: Texts, labels: BiosExportLabels, 
   { header: t('field.intuneDeviceId'), width: 38, value: ({ device }) => device.id },
 ];
 
-/** What the figures of the apps view cover: selected devices, or the whole tenant if it is null. */
-export type AppsScope = {
+/** Entries of the whole tenant that were loaded before the list was complete. */
+export interface PartialTenant {
+  loaded: number;
+}
+
+export interface EvaluatedSelection {
   selected: number;
   /** Devices whose apps are known. */
   evaluated: number;
   failed: number;
   empty: number;
-} | null;
+}
+
+/** What the figures of the apps view cover. Null stands for the whole tenant. */
+export type AppsScope = EvaluatedSelection | PartialTenant | null;
 
 /** The basis is part of every row, because a CSV file has no second sheet. */
 export function basisOf({ t }: Pick<I18n, 't'>, scope: AppsScope): string {
   if (!scope) return t('export.basis.tenant');
+  if ('loaded' in scope) return t('export.basis.tenantPreliminary', { number: scope.loaded });
   const { selected, evaluated, failed } = scope;
   return t(evaluated + failed < selected ? 'export.basis.preliminary' : 'export.basis.selection', { checked: evaluated, number: selected });
 }

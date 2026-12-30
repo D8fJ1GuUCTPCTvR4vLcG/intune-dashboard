@@ -12,7 +12,7 @@ import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
 import { AppsNote } from './AppsView';
 import { BiosNote, BiosStatusPill, SeverityPill } from './BiosView';
-import { DataTable, Dialog, ExternalLink, Highlight, StatusPill } from './components';
+import { DataTable, Dialog, ExternalLink, Highlight, StatusPill, Throttled } from './components';
 import { patchPillLabel, RiskMeter } from './DeviceTable';
 import { alertSeverityStatus, alertTitle, complianceStatus, fullBuild, hardwareLabel, orNotSpecified, orUnknown, ownershipLabel, patchStatus, supportEndLabel, threatStateLabel, threatStatus, updateRiskStatus, versionLabelOf } from './labels';
 
@@ -51,7 +51,7 @@ function BiosSection({ item, bios, demo }: { item: DeviceBios; bios: BiosData; d
   const i18n = useI18n();
   const { t } = i18n;
   const { machineType, latest } = item;
-  const failed = item.status === 'failed' || (!bios.catalog.data && !bios.catalog.loading);
+  const failed = item.status === 'failed' || (item.pending && bios.problem !== null) || (!bios.catalog.data && !bios.catalog.loading);
   return (
     <>
       <h3>{t('details.bios')}</h3>
@@ -94,14 +94,17 @@ function InstalledApps({ deviceId, apps }: { deviceId: string; apps: AppsData['d
   const list = useMemo(() => (Array.isArray(result) ? [...result].sort((a, b) => compare(a.name, b.name) || compare(b.version, a.version)) : []), [result, compare]);
   const terms = useMemo(() => parseWords(query), [query]);
   const visible = useMemo(() => list.filter((app) => matchesWords([app.name, app.version, app.publisher], terms)), [list, terms]);
-  if (result === undefined) {
+  if (result === undefined && !apps.problem) {
     return (
-      <p class="muted" role="status">
-        {apps.throttledSeconds === null ? t('apps.loading') : t('app.throttled', { count: apps.throttledSeconds })}
-      </p>
+      <>
+        <p class="muted" role="status">
+          {t('apps.loading')}
+        </p>
+        {apps.throttledUntil !== null && <Throttled until={apps.throttledUntil} />}
+      </>
     );
   }
-  if (result === 'failed') {
+  if (result === undefined || result === 'failed') {
     return (
       <div role="alert">
         <p>{t('details.apps.failed')}</p>

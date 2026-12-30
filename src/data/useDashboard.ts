@@ -39,7 +39,8 @@ export interface DashboardData {
   refreshedAt: Date | null;
   /** Number of devices received so far. */
   progress: number;
-  throttledSeconds: number | null;
+  /** Time in milliseconds until which Graph wants no request. */
+  throttledUntil: number | null;
   waitingForConsent: boolean;
   refresh: () => void;
   clearHistory: () => Promise<void>;
@@ -66,7 +67,7 @@ export function useDashboard(source: DataSource, consentedFeatures: Feature[]): 
   const [raw, setRaw] = useState<Raw>(initial);
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [progress, setProgress] = useState(0);
-  const [throttledSeconds, setThrottled] = useState<number | null>(null);
+  const [throttledUntil, setThrottled] = useState<number | null>(null);
   const [waitingForConsent, setWaiting] = useState(false);
   const pendingConsent = useRef(consentedFeatures);
   const controller = useRef<AbortController | null>(null);
@@ -76,7 +77,7 @@ export function useDashboard(source: DataSource, consentedFeatures: Feature[]): 
     const current = new AbortController();
     controller.current = current;
     const { signal } = current;
-    const context: LoadContext = { signal, onThrottle: (seconds) => !signal.aborted && setThrottled(seconds) };
+    const context: LoadContext = { signal, onThrottle: (seconds) => !signal.aborted && setThrottled(Date.now() + seconds * 1000) };
 
     /** Runs one source in isolation, so that its failure never affects the others. */
     const track = async <K extends keyof Raw>(key: K, feature: Feature, load: () => Promise<Raw[K]['data']>): Promise<Raw[K]['data']> => {
@@ -183,7 +184,7 @@ export function useDashboard(source: DataSource, consentedFeatures: Feature[]): 
     tenantName: raw.tenantName.data,
     refreshedAt,
     progress,
-    throttledSeconds,
+    throttledUntil,
     waitingForConsent,
     refresh,
     clearHistory,

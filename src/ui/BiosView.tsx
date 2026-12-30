@@ -8,7 +8,7 @@ import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
 import { noDrillDown, paginate, toggle, type BiosSortKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
-import { Card, DataTable, Empty, Highlight, ProblemMessage, StatusPill, type ProblemHandlers } from './components';
+import { Card, DataTable, Empty, Highlight, ProblemMessage, StatusPill, Throttled, type ProblemHandlers } from './components';
 import type { Update } from './FilterBar';
 import { SegmentedBar, Tile } from './Kpis';
 import { biosSeverityStatus, biosStatusOf, orUnknown } from './labels';
@@ -309,10 +309,10 @@ export function BiosView({ bios, all, items, filters, state, update, handlers, o
   const failed = loading.status.failed;
   return (
     <>
-      <Progress kpis={loading} />
-      {bios.throttledSeconds !== null && (
-        <div class="banner" role="status">
-          {t('bios.throttled', { count: bios.throttledSeconds })}
+      {!bios.problem && <Progress kpis={loading} />}
+      {bios.throttledUntil !== null && (
+        <div class="banner">
+          <Throttled until={bios.throttledUntil} />
         </div>
       )}
       {bios.problem && (

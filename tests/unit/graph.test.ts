@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { graphGet, graphList, GraphError, retryAfterSeconds, sleep, type GraphOptions } from '../../src/graph/client';
-import { fetchDeviceApps } from '../../src/graph/beta';
-import { fetchAppDevices, fetchCompanies, fetchDetectedApps, fetchDevices } from '../../src/graph/endpoints';
+import { listDeviceApps } from '../../src/graph/beta';
+import { fetchCompanies, fetchDevices, listAppDevices, listDetectedApps } from '../../src/graph/endpoints';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers });
@@ -108,23 +108,24 @@ describe('endpoints', () => {
   it('reads all pages of the detected apps and reports the progress', async () => {
     const next = 'https://graph.microsoft.com/v1.0/deviceManagement/detectedApps?$skiptoken=2';
     const { options, urls } = setup([json({ value: [{ id: 'a' }, { id: 'b' }], '@odata.nextLink': next }), json({ value: [{ id: 'c' }] })]);
-    const onProgress = vi.fn();
-    await expect(fetchDetectedApps(options, onProgress)).resolves.toHaveLength(3);
-    expect(onProgress.mock.calls).toEqual([[2], [3]]);
+    const list = listDetectedApps();
+    const progress: number[] = [];
+    await expect(list.load(options, () => progress.push(list.count))).resolves.toHaveLength(3);
+    expect(progress).toEqual([2, 3]);
     expect(urls()).toEqual(['https://graph.microsoft.com/v1.0/deviceManagement/detectedApps', next]);
   });
 
   it('reads the devices of an app version without $select if it is rejected', async () => {
     const { options, urls } = setup([json({}, 400), json({ value: [{ id: 'd1' }] })]);
-    await expect(fetchAppDevices('a/1', options)).resolves.toEqual([{ id: 'd1' }]);
+    await expect(listAppDevices('a/1').load(options)).resolves.toEqual([{ id: 'd1' }]);
     expect(urls()[0]).toContain('?$select=id,deviceName');
     expect(urls()[1]).toBe('https://graph.microsoft.com/v1.0/deviceManagement/detectedApps/a/1/managedDevices');
-    await expect(fetchAppDevices('a', setup([json({}, 403)]).options)).rejects.toMatchObject({ kind: 'forbidden' });
+    await expect(listAppDevices('a').load(setup([json({}, 403)]).options)).rejects.toMatchObject({ kind: 'forbidden' });
   });
 
   it('reads the apps of a device from the beta endpoint', async () => {
     const { options, urls } = setup([json({ value: [{ id: 'a' }] })]);
-    await expect(fetchDeviceApps('d1', options)).resolves.toEqual([{ id: 'a' }]);
+    await expect(listDeviceApps('d1').load(options)).resolves.toEqual([{ id: 'a' }]);
     expect(urls()).toEqual(['https://graph.microsoft.com/beta/deviceManagement/managedDevices/d1/detectedApps']);
   });
 

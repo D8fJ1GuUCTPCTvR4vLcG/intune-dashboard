@@ -1,6 +1,7 @@
 // All beta dependencies. v1.0 offers none of these values. Everything else works without them.
 import type { RawApp } from '../domain/apps';
 import { graphGet, graphList, type GraphOptions } from './client';
+import { createPagedLoad, type PagedLoad } from './paged';
 
 /** skuNumber tells Home/Pro, Enterprise and LTSC apart, which have different support ends. */
 export async function fetchSkuNumbers(options: GraphOptions): Promise<Map<string, number>> {
@@ -28,7 +29,4 @@ export async function fetchBiosVersion(id: string, options: GraphOptions): Promi
  * Apps that Intune detected on one device. The relationship managedDevice/detectedApps only exists in beta.
  * DeviceManagementManagedDevices.Read.All is enough.
  */
-export async function fetchDeviceApps(id: string, options: GraphOptions): Promise<RawApp[]> {
-  const { items } = await graphList<RawApp>(`/beta/deviceManagement/managedDevices/${encodeURIComponent(id)}/detectedApps`, options);
-  return items;
-}
+export const listDeviceApps = (id: string): PagedLoad<RawApp> => createPagedLoad(`/beta/deviceManagement/managedDevices/${encodeURIComponent(id)}/detectedApps`);

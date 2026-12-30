@@ -10,13 +10,13 @@ import { useDashboard } from '../data/useDashboard';
 import { assessBios, isLenovo } from '../domain/bios';
 import { biosMatches, biosOptions, filterBios, sortBios } from '../domain/biosView';
 import type { Device } from '../domain/types';
-import { filterDevices, filterKey, filterOptions, formatHash, parseHash, sortDevices, type FilterKey, type SnapshotKey } from '../domain/view';
+import { filterDevices, filterKey, filterOptions, formatHash, isFiltered, parseHash, sortDevices, type FilterKey, type SnapshotKey } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { PlainKey } from '../i18n/types';
 import { AppsView } from './AppsView';
 import { BiosView } from './BiosView';
 import { CatalogDialog } from './CatalogDialog';
-import { Card, Empty, ProblemMessage, Skeletons, type HandlersFor } from './components';
+import { Card, Empty, ProblemMessage, Skeletons, Throttled, type HandlersFor } from './components';
 import { DeviceDrawer } from './DeviceDrawer';
 import { exportBios, exportDevices } from './download';
 import { FilterBar, type ExportFormat, type OptionsOf, type Update } from './FilterBar';
@@ -76,7 +76,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
   const { readings } = bios;
   const onApps = view === 'apps';
   const selection = useMemo(() => devices.map((device) => device.id), [devices]);
-  const apps = useApps(source, onApps && !data.waitingForConsent, selection, selected && appsOpen ? selected.id : null);
+  const apps = useApps(source, onApps && !data.waitingForConsent, selection, isFiltered(state), selected && appsOpen ? selected.id : null);
   const biosCatalog = bios.catalog.data;
   const biosAll = useMemo(() => (onBios ? lenovo.map((device) => assessBios(device, readings.get(device.id), biosCatalog)) : []), [onBios, lenovo, readings, biosCatalog]);
   const biosItems = useMemo(() => filterBios(biosAll, filters), [biosAll, filters]);
@@ -101,12 +101,11 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
 
   const { refresh: refreshDevices } = data;
   const { reset: resetBios } = bios;
-  const { reset: resetApps } = apps;
+  // App data stays, because Intune updates it once a day at most. The apps view has its own action.
   const refresh = useCallback(() => {
     resetBios();
-    resetApps();
     refreshDevices();
-  }, [resetBios, resetApps, refreshDevices]);
+  }, [resetBios, refreshDevices]);
   const report = useCallback((error: unknown) => setNotice(authMessage(classifyAuthError(error)).text), []);
   const handlers = useCallback<HandlersFor>(
     (feature) => ({
@@ -158,9 +157,9 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
               {t('app.waitingForConsent')}
             </div>
           )}
-          {data.throttledSeconds !== null && data.devices.loading && (
-            <div class="banner" role="status">
-              {t('app.throttled', { count: data.throttledSeconds })}
+          {data.throttledUntil !== null && data.devices.loading && (
+            <div class="banner">
+              <Throttled until={data.throttledUntil} />
             </div>
           )}
           {all && data.companies.problem && onDashboard && (

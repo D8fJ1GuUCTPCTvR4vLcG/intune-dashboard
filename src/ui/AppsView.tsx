@@ -8,7 +8,7 @@ import { parseWords } from '../domain/search';
 import type { Device } from '../domain/types';
 import { filtersApps, isFiltered, paginate, type AppSortKey, type FilterKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
-import { Card, Empty, Highlight, ProblemMessage, type ProblemHandlers } from './components';
+import { Card, Empty, Highlight, ProblemMessage, Throttled, type ProblemHandlers } from './components';
 import { exportAppDevices, exportApps, type ExportContext } from './download';
 import { Chips, CompanyPicker, ExportMenu, MoreFilters, MultiSelect, SearchBox, ShareButton, type ExportFormat, type OptionsOf, type Update } from './FilterBar';
 import { Icon } from './icons';
@@ -255,16 +255,25 @@ interface ScopeProps {
 
 /** States what the figures cover and lets the user change it. The device filters only choose the devices to evaluate. */
 function Scope({ data, all, devices, missing, moreFilters, optionsOf, state, update }: ScopeProps) {
-  const { t, rich } = useI18n();
-  const { mode, evaluating } = data;
+  const { t, rich, dateTime } = useI18n();
+  const { mode, evaluating, choosing } = data;
+  const onTenant = mode === 'tenant';
+  const loadedAt = onTenant ? data.tenant.loadedAt : data.evaluatedAt;
+  const canReload = onTenant ? data.tenant.complete && !data.loading && !data.cancelled && !data.problem : !evaluating;
   const count = devices.length;
-  const canEvaluate = count > 0 && !evaluating && (mode === 'tenant' || missing > 0);
+  const canEvaluate = count > 0 && !evaluating && (onTenant || missing > 0);
   return (
     <section class="card scope" aria-label={t('apps.scope.label')}>
       <div class="row">
-        <p role="status">{mode === 'tenant' ? rich('apps.scope.tenant') : rich('apps.scope.selection', { count })}</p>
+        <p role="status">{onTenant ? rich(choosing ? 'apps.scope.choose' : 'apps.scope.tenant') : rich('apps.scope.selection', { count })}</p>
         <span class="spacer" />
-        {mode === 'selection' && (
+        {/* Stays in place while the devices below are loading. */}
+        {onTenant && choosing && (
+          <button type="button" class="btn" onClick={data.load}>
+            {t('apps.loadTenant')}
+          </button>
+        )}
+        {!onTenant && (
           <button type="button" class="btn" onClick={data.showTenant}>
             {t('apps.scope.showTenant')}
           </button>
@@ -277,7 +286,7 @@ function Scope({ data, all, devices, missing, moreFilters, optionsOf, state, upd
           <span class="small muted">{count > 0 ? t('apps.selection', { count }) : t('apps.selection.none')}</span>
           {canEvaluate && (
             <button type="button" class="btn primary" onClick={data.evaluate}>
-              {t('apps.evaluate', { count: mode === 'tenant' ? count : missing })}
+              {t('apps.evaluate', { count: onTenant ? count : missing })}
             </button>
           )}
           {isFiltered(state) && <Chips of="devices" state={state} update={update} />}
@@ -286,6 +295,17 @@ function Scope({ data, all, devices, missing, moreFilters, optionsOf, state, upd
         <p class="small muted">{t('app.devicesLoading')}</p>
       )}
       {canEvaluate && <p class="note">{t('apps.evaluate.hint')}</p>}
+      {onTenant && choosing && <p class="note">{t('apps.loadTenant.hint')}</p>}
+      {loadedAt && (
+        <div class="row">
+          <span class="small muted">{t(onTenant ? 'apps.loadedAt' : 'apps.evaluatedAt', { date: dateTime(loadedAt) })}</span>
+          {canReload && (
+            <button type="button" class="btn" onClick={data.reload}>
+              {t('apps.reload')}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -309,13 +329,59 @@ interface AppsViewProps {
 
 const NO_APPS: App[] = [];
 
+/** State of the tenant-wide list while it is not complete, or while a new one replaces it. */
+function TenantProgress({ data, handlers }: { data: AppsData; handlers: ProblemHandlers }) {
+  const { t, dateTime } = useI18n();
+  const { tenant, received, problem } = data;
+  const kept = tenant.complete && tenant.loadedAt ? t('apps.oldList', { date: dateTime(tenant.loadedAt) }) : received > 0 ? t('apps.partial') : null;
+  if (data.loading) {
+    return (
+      <div class="banner progress">
+        <div class="row">
+          <span role="status">
+            {received > 0 ? t('apps.loaded', { count: received }) : t('apps.loading')} {kept}
+          </span>
+          <span class="spacer" />
+          <button type="button" class="btn" onClick={data.cancel}>
+            {t('action.cancel')}
+          </button>
+        </div>
+        {data.throttledUntil !== null && <Throttled until={data.throttledUntil} />}
+      </div>
+    );
+  }
+  if (data.cancelled) {
+    return (
+      <div class="banner row" role="status">
+        <span>
+          {t('apps.cancelled', { count: received })} {kept}
+        </span>
+        <button type="button" class="btn" onClick={data.load}>
+          {t('apps.continue')}
+        </button>
+      </div>
+    );
+  }
+  if (!problem) return null;
+  return (
+    <Card title={t(received > 0 ? 'apps.stopped' : 'apps.failed')}>
+      <ProblemMessage problem={problem} handlers={{ ...handlers, retry: data.load }} retryLabel="apps.continue" />
+      {received > 0 && (
+        <p class="note">
+          {t('apps.kept', { count: received })} {kept}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, state, update, handlers, exportContext, watchExport, onSelect }: AppsViewProps) {
   const { t, rich, compare } = useI18n();
   const { tenant, mode } = data;
   const { results, problem } = data.devices;
   const onTenant = mode === 'tenant';
   const [opened, setOpened] = useState<{ app: string; version: string } | null>(null);
-  const grouped = useMemo(() => tenant.data && groupTenantApps(tenant.data), [tenant.data]);
+  const grouped = useMemo(() => tenant.entries && groupTenantApps(tenant.entries), [tenant.entries]);
   const evaluation = useMemo(() => {
     if (onTenant) return null;
     const read = devices.flatMap((device) => {
@@ -332,8 +398,11 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
   const apps = (evaluation ?? grouped)?.apps ?? NO_APPS;
   const missing = evaluation?.missing ?? 0;
   const progress = { checked: devices.length - missing, count: devices.length };
-  const throttledSeconds = onTenant ? data.throttledSeconds : data.evaluating ? data.devices.throttledSeconds : null;
-  const scope: AppsScope = evaluation && { selected: devices.length, evaluated: progress.checked - evaluation.failed.length, failed: evaluation.failed.length, empty: evaluation.empty.length };
+  const incomplete = onTenant && !tenant.complete;
+  const preliminary = missing > 0 || incomplete;
+  const loadedEntries = incomplete ? { loaded: tenant.entries?.length ?? 0 } : null;
+  const appsContext = { ...exportContext, appsAt: onTenant ? tenant.loadedAt : data.evaluatedAt };
+  const scope: AppsScope = !evaluation ? loadedEntries : { selected: devices.length, evaluated: progress.checked - evaluation.failed.length, failed: evaluation.failed.length, empty: evaluation.empty.length };
   const openedApp = opened && apps.find((app) => app.key === opened.app);
   const openedVersion = openedApp?.versions.find((item) => item.version === opened?.version);
   const { publisher, app: query, several } = state;
@@ -342,35 +411,10 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
   const items = useMemo(() => filterApps(apps, { publisher, app: query, several }), [apps, publisher, query, several]);
   return (
     <>
-      {(evaluation ?? grouped) && <AppsFilterBar apps={apps} items={items} state={state} update={update} onExport={(format) => watchExport(exportApps(format, sortApps(items, state, compare), scope, exportContext))} />}
+      {(evaluation ?? grouped) && <AppsFilterBar apps={apps} items={items} state={state} update={update} onExport={(format) => watchExport(exportApps(format, sortApps(items, state, compare), scope, appsContext))} />}
       <Scope data={data} all={all} devices={devices} missing={missing} moreFilters={moreFilters} optionsOf={optionsOf} state={state} update={update} />
-      {throttledSeconds !== null && (
-        <div class="banner" role="status">
-          {t('app.throttled', { count: throttledSeconds })}
-        </div>
-      )}
-      {onTenant && tenant.loading && !data.cancelled && (
-        <div class="banner row" role="status">
-          <span>{data.received > 0 ? t('apps.loaded', { count: data.received }) : t('apps.loading')}</span>
-          <button type="button" class="btn" onClick={data.cancel}>
-            {t('action.cancel')}
-          </button>
-        </div>
-      )}
-      {onTenant && !grouped && data.cancelled && (
-        <div class="banner row" role="status">
-          <span>{t('apps.cancelled')}</span>
-          <button type="button" class="btn" onClick={data.load}>
-            {t('apps.load')}
-          </button>
-        </div>
-      )}
-      {onTenant && tenant.problem && (
-        <Card title={t('apps.failed')}>
-          <ProblemMessage problem={tenant.problem} handlers={{ ...handlers, retry: data.load }} />
-        </Card>
-      )}
-      {onTenant && grouped && grouped.unknownPlatform > 0 && (
+      {onTenant && <TenantProgress data={data} handlers={handlers} />}
+      {onTenant && tenant.complete && grouped && grouped.unknownPlatform > 0 && (
         <div class="banner" role="status">
           {t('apps.unknownPlatform', { count: grouped.unknownPlatform })}
         </div>
@@ -386,6 +430,7 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
                   {t('action.cancel')}
                 </button>
               </div>
+              {data.devices.throttledUntil !== null && <Throttled until={data.devices.throttledUntil} />}
               <progress max={progress.count} value={progress.checked} aria-label={t('apps.progress.label')} aria-valuetext={t('apps.progress.text', progress)} />
             </div>
           ) : missing > 0 ? (
@@ -399,7 +444,7 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
           )}
           {problem && (
             <Card title={t('apps.failed')}>
-              <ProblemMessage problem={problem} handlers={{ ...handlers, retry: data.devices.retry }} />
+              <ProblemMessage problem={problem} handlers={{ ...handlers, retry: data.devices.retry }} retryLabel="apps.continue" />
             </Card>
           )}
           {evaluation.failed.length > 0 && (
@@ -414,7 +459,7 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
           {evaluation.empty.length > 0 && <DeviceList summary={t('apps.someEmpty', { count: evaluation.empty.length })} devices={evaluation.empty} onSelect={onSelect} />}
         </>
       )}
-      {(evaluation ? progress.checked > evaluation.failed.length : grouped) && apps.length === 0 && (
+      {(evaluation ? progress.checked > evaluation.failed.length : tenant.complete) && apps.length === 0 && (
         <Card title={t('apps.kpi.apps')}>
           <Empty>{t(evaluation ? 'apps.selection.noApps' : 'apps.none')}</Empty>
           <AppsNote />
@@ -422,11 +467,11 @@ export function AppsView({ apps: data, all, devices, moreFilters, optionsOf, sta
       )}
       {apps.length > 0 && (
         <>
-          <Tiles kpis={kpis} preliminary={missing > 0} state={state} update={update} />
-          <AppTable apps={items} preliminary={missing > 0} state={state} update={update} onOpen={(app, version) => setOpened({ app: app.key, version: version.version })} />
+          <Tiles kpis={kpis} preliminary={preliminary} state={state} update={update} />
+          <AppTable apps={items} preliminary={preliminary} state={state} update={update} onOpen={(app, version) => setOpened({ app: app.key, version: version.version })} />
         </>
       )}
-      {openedApp && openedVersion && <VersionDialog app={openedApp} version={openedVersion} evaluated={!onTenant} readDevices={data.readDevices} all={all} handlers={handlers} onExport={(format, rows) => watchExport(exportAppDevices(format, openedApp, openedVersion, rows, scope, exportContext))} onSelect={onSelect} onClose={() => setOpened(null)} />}
+      {openedApp && openedVersion && <VersionDialog app={openedApp} version={openedVersion} evaluated={!onTenant} readDevices={data.readDevices} all={all} handlers={handlers} onExport={(format, rows) => watchExport(exportAppDevices(format, openedApp, openedVersion, rows, scope, appsContext))} onSelect={onSelect} onClose={() => setOpened(null)} />}
     </>
   );
 }

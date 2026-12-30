@@ -133,7 +133,7 @@ test('403: explains the missing role', async ({ page }) => {
 test('429: waits for Retry-After and then succeeds', async ({ page }) => {
   await mock(page, { devices: (_, call) => (call === 1 ? { status: 429, headers: { 'Retry-After': '2' } } : { body: { value: DEVICES } }) });
   await signIn(page);
-  await expect(page.getByText('Nächster Versuch in 2 Sekunden')).toBeVisible();
+  await expect(page.getByRole('timer')).toHaveText(/^Nächste Anfrage in [12] Sekunden?\.$/);
   await expectReady(page);
 });
 

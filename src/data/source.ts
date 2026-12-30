@@ -5,9 +5,11 @@ import type { RawApp } from '../domain/apps';
 import type { BiosCatalog } from '../domain/bios';
 import type { Snapshot } from '../domain/snapshots';
 import type { RawDevice, ReleaseCatalog } from '../domain/types';
-import { fetchBiosVersion, fetchDeviceApps, fetchSkuNumbers } from '../graph/beta';
-import type { GraphOptions } from '../graph/client';
-import { fetchAlerts, fetchAppDevices, fetchCompanies, fetchDetectedApps, fetchDevices, fetchTenantName } from '../graph/endpoints';
+import { fetchBiosVersion, fetchSkuNumbers, listDeviceApps } from '../graph/beta';
+import { PATIENCE, type GraphOptions } from '../graph/client';
+import { fetchAlerts, fetchCompanies, fetchDevices, fetchTenantName, listAppDevices, listDetectedApps } from '../graph/endpoints';
+import type { PagedLoad } from '../graph/paged';
+import { createThrottle } from '../graph/throttle';
 import { loadBiosCatalog } from './biosCatalog';
 import { deleteSnapshots, loadSnapshots, saveSnapshot } from './history';
 import { loadReleaseCatalog } from './releases';
@@ -15,7 +17,12 @@ import { loadReleaseCatalog } from './releases';
 export interface LoadContext {
   signal: AbortSignal;
   onThrottle: (seconds: number) => void;
+  /** Milliseconds until a throttled request gives up. */
+  patience?: number;
 }
+
+/** Keeps the received pages, so that loading can stop and continue. */
+export type AppList<T> = PagedLoad<T, LoadContext>;
 
 /** Everything the dashboard reads. Implemented by Microsoft Graph and by the demo data. */
 export interface DataSource {
@@ -34,11 +41,11 @@ export interface DataSource {
   /** Installed BIOS version of one device, or null if Intune does not know it. */
   biosVersion: (deviceId: string, context: LoadContext) => Promise<string | null>;
   /** Apps of the whole tenant, one entry per version. Like all app data only loaded when needed. */
-  detectedApps: (context: LoadContext, onProgress: (count: number) => void) => Promise<RawApp[]>;
+  detectedApps: () => AppList<RawApp>;
   /** Devices of one entry. */
-  appDevices: (entryId: string, context: LoadContext) => Promise<Pick<RawDevice, 'id' | 'deviceName'>[]>;
+  appDevices: (entryId: string) => AppList<Pick<RawDevice, 'id' | 'deviceName'>>;
   /** Apps of one device. */
-  deviceApps: (deviceId: string, context: LoadContext) => Promise<RawApp[]>;
+  deviceApps: (deviceId: string) => AppList<RawApp>;
   history: {
     load: () => Promise<Snapshot[]>;
     save: (snapshot: Snapshot) => Promise<void>;
@@ -51,6 +58,18 @@ export function createGraphSource(auth: AuthService, tenantId: string): DataSour
     ...context,
     getToken: (forceRefresh) => auth.getToken(feature, forceRefresh),
   });
+  // Intune throttles all requests of the app together. The other services of Graph have limits of their own.
+  const throttle = createThrottle();
+  const intune = (context: LoadContext): GraphOptions => ({ ...options('core', context), throttle });
+  const patient = <T>(list: PagedLoad<T>): AppList<T> => ({
+    get count() {
+      return list.count;
+    },
+    get items() {
+      return list.items;
+    },
+    load: (context, onPage) => list.load(intune({ patience: PATIENCE, ...context }), onPage),
+  });
   return {
     tenantId,
     prepare: async (forceRefresh) => {
@@ -59,15 +78,15 @@ export function createGraphSource(auth: AuthService, tenantId: string): DataSour
     isGranted: auth.isGranted,
     catalog: loadReleaseCatalog,
     tenantName: (context) => fetchTenantName(options('core', context)),
-    devices: (context, onProgress) => fetchDevices(options('core', context), onProgress),
-    skus: (context) => fetchSkuNumbers(options('core', context)),
+    devices: (context, onProgress) => fetchDevices(intune(context), onProgress),
+    skus: (context) => fetchSkuNumbers(intune(context)),
     companies: (userIds, context) => fetchCompanies(userIds, options('company', context)),
     alerts: (context) => fetchAlerts(options('alerts', context)),
     biosCatalog: loadBiosCatalog,
-    biosVersion: (deviceId, context) => fetchBiosVersion(deviceId, options('core', context)),
-    detectedApps: (context, onProgress) => fetchDetectedApps(options('core', context), onProgress),
-    appDevices: (entryId, context) => fetchAppDevices(entryId, options('core', context)),
-    deviceApps: (deviceId, context) => fetchDeviceApps(deviceId, options('core', context)),
+    biosVersion: (deviceId, context) => fetchBiosVersion(deviceId, intune(context)),
+    detectedApps: () => patient(listDetectedApps()),
+    appDevices: (entryId) => patient(listAppDevices(entryId)),
+    deviceApps: (deviceId) => patient(listDeviceApps(deviceId)),
     history: {
       load: () => loadSnapshots(tenantId),
       save: saveSnapshot,

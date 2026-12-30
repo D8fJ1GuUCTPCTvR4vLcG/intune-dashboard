@@ -29,6 +29,8 @@ export interface ExportContext {
   refreshedAt: Date | null;
   demo: boolean;
   i18n: I18n;
+  /** When the app data was loaded, which is independent of the device data. */
+  appsAt?: Date | null;
 }
 
 function describe({ state, tenantName, refreshedAt, demo, i18n }: ExportContext, [counted, count]: [PlainKey, number], notes: [string, string][]): [string, string][] {
@@ -95,13 +97,15 @@ function describeApps(context: ExportContext, counted: [PlainKey, number], scope
   const { i18n, state } = context;
   const { t } = i18n;
   const notes: [string, string][] = [[t('export.basis'), basisOf(i18n, scope)]];
-  if (scope) {
-    notes.push([t('about.failedDevices'), i18n.number(scope.failed)], [t('about.emptyDevices'), i18n.number(scope.empty)]);
+  if (context.appsAt) notes.push([t('about.appData'), i18n.dateTime(context.appsAt)]);
+  const selection = scope && 'selected' in scope ? scope : null;
+  if (selection) {
+    notes.push([t('about.failedDevices'), i18n.number(selection.failed)], [t('about.emptyDevices'), i18n.number(selection.empty)]);
   } else if (isFiltered(state)) {
     notes.push([t('about.deviceFilters'), t('about.deviceFilters.unused')]);
   }
   notes.push([t('about.apps'), `${t('apps.note.collection')} ${t('apps.note.gaps')}`]);
-  return describe(scope ? context : { ...context, state: { ...state, ...noDeviceFilters() } }, counted, notes);
+  return describe(selection ? context : { ...context, state: { ...state, ...noDeviceFilters() } }, counted, notes);
 }
 
 /** One row for each version of the given apps, which are expected to be filtered and sorted. */

@@ -4,7 +4,7 @@ import type { DataSource, LoadContext } from './source';
 import type { Loadable } from './useDashboard';
 import { useDeviceQueue, type DeviceQueue } from './useDeviceQueue';
 
-export interface BiosData extends Pick<DeviceQueue<unknown>, 'problem' | 'throttledSeconds' | 'retry' | 'reset'> {
+export interface BiosData extends Pick<DeviceQueue<unknown>, 'problem' | 'throttledUntil' | 'retry' | 'reset'> {
   catalog: Pick<Loadable<BiosCatalog>, 'loading' | 'data'>;
   /** Answers of Intune by device ID. */
   readings: ReadonlyMap<string, BiosReading>;
@@ -13,7 +13,7 @@ export interface BiosData extends Pick<DeviceQueue<unknown>, 'problem' | 'thrott
 /** Loads BIOS data on demand: for all given devices while `active`, and for a device with open details. */
 export function useBios(source: DataSource, deviceIds: readonly string[], active: boolean, selectedId: string | null): BiosData {
   const read = useCallback(async (deviceId: string, context: LoadContext) => ({ version: await source.biosVersion(deviceId, context) }), [source]);
-  const { results: readings, problem, throttledSeconds, attempt, retry, reset: resetReadings } = useDeviceQueue(read, deviceIds, active, selectedId);
+  const { results: readings, problem, throttledUntil, attempt, retry, reset: resetReadings } = useDeviceQueue(read, deviceIds, active, selectedId);
   const [catalog, setCatalog] = useState<BiosData['catalog']>({ loading: true, data: null });
   const needed = active || selectedId !== null;
 
@@ -35,5 +35,5 @@ export function useBios(source: DataSource, deviceIds: readonly string[], active
     resetReadings();
   }, [resetReadings]);
 
-  return { catalog, readings, problem, throttledSeconds, retry, reset };
+  return { catalog, readings, problem, throttledUntil, retry, reset };
 }

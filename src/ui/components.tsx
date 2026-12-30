@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
-import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Feature } from '../auth/scopes';
 import type { Problem, ProblemAction } from '../data/problems';
 import { useI18n } from '../i18n/context';
+import type { PlainKey } from '../i18n/types';
 import { highlight, type SearchField, type SearchTerm } from '../domain/search';
 import { Icon, StatusIcon } from './icons';
 import type { Status } from './labels';
@@ -179,10 +180,36 @@ export function usePopup() {
   return { open, setOpen, root, button };
 }
 
+/** Counts down to the next request. Screen readers announce the pause, but not every second. */
+export function Throttled({ until }: { until: number }) {
+  const { t } = useI18n();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, []);
+  const count = Math.max(0, Math.ceil((until - now) / 1000));
+  return (
+    <div class="throttled">
+      <span role="status">{t('app.throttled')}</span>{' '}
+      <span role="timer" class="num">
+        {count > 0 ? t('app.nextAttempt', { count }) : t('app.nextAttempt.now')}
+      </span>
+    </div>
+  );
+}
+
 export type ProblemHandlers = Record<ProblemAction, () => void>;
 export type HandlersFor = (feature: Feature) => ProblemHandlers;
 
-export function ProblemMessage({ problem, handlers }: { problem: Problem; handlers: ProblemHandlers }) {
+interface ProblemMessageProps {
+  problem: Problem;
+  handlers: ProblemHandlers;
+  /** Name of the action "retry", if it does more precise things. */
+  retryLabel?: PlainKey;
+}
+
+export function ProblemMessage({ problem, handlers, retryLabel = 'action.retry' }: ProblemMessageProps) {
   const { t } = useI18n();
   return (
     <div class="problem" role="alert">
@@ -191,7 +218,7 @@ export function ProblemMessage({ problem, handlers }: { problem: Problem; handle
       <div class="row">
         {problem.actions.map((action, index) => (
           <button key={action} type="button" class={index === 0 ? 'btn primary' : 'btn'} onClick={handlers[action]}>
-            {t(`action.${action}`)}
+            {t(action === 'retry' ? retryLabel : `action.${action}`)}
           </button>
         ))}
       </div>

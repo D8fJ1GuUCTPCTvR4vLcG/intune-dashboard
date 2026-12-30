@@ -7,7 +7,7 @@ import type { AppDeviceRow } from '../domain/export';
 import type { Device } from '../domain/types';
 import { paginate, sortItems, type SortKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
-import { Dialog, Empty, ProblemMessage, type ProblemHandlers } from './components';
+import { Dialog, Empty, ProblemMessage, Throttled, type ProblemHandlers } from './components';
 import { ExportMenu, type ExportFormat } from './FilterBar';
 import { fullBuild, orNotSpecified, orUnknown, versionLabelOf } from './labels';
 import { Pager, SortHeader, type SortColumn } from './table';
@@ -113,15 +113,18 @@ export function VersionDialog({ app, version, evaluated, readDevices, all, handl
   const i18n = useI18n();
   const { t } = i18n;
   const [devices, setDevices] = useState<Loadable<VersionDevice[]>>({ loading: true, data: null, problem: null });
-  const [throttledSeconds, setThrottled] = useState<number | null>(null);
+  const [throttledUntil, setThrottled] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const { entryIds, deviceIds } = version;
+  const { deviceIds } = version;
+  // The apps are grouped again while the list is loading, but the entries mostly stay the same.
+  const key = version.entryIds.join('\n');
+  const entryIds = useMemo(() => key.split('\n'), [key]);
   useEffect(() => {
     if (evaluated) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     setDevices({ loading: true, data: null, problem: null });
-    readDevices(entryIds, { signal, onThrottle: (seconds) => !signal.aborted && setThrottled(seconds) })
+    readDevices(entryIds, { signal, onThrottle: (seconds) => !signal.aborted && setThrottled(Date.now() + seconds * 1000) })
       .then(
         (data) => !signal.aborted && setDevices({ loading: false, data, problem: null }),
         (error: unknown) => !signal.aborted && setDevices({ loading: false, data: null, problem: toProblem(error, 'core') }),
@@ -144,9 +147,10 @@ export function VersionDialog({ app, version, evaluated, readDevices, all, handl
       <p class="note">{t(evaluated ? 'apps.devices.selection' : 'apps.devices.tenant')}</p>
       {!rows && devices.loading && (
         <p class="empty" role="status">
-          {throttledSeconds === null ? t('app.devicesLoading') : t('app.throttled', { count: throttledSeconds })}
+          {t('app.devicesLoading')}
         </p>
       )}
+      {!rows && devices.loading && throttledUntil !== null && <Throttled until={throttledUntil} />}
       {devices.problem && <ProblemMessage problem={devices.problem} handlers={{ ...handlers, retry: () => setAttempt(attempt + 1) }} />}
       {rows && (
         <>
