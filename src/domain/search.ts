@@ -19,7 +19,7 @@ const FIELDS = {
 } as const;
 
 /** Fields of devices with another operating system. They exist in addition to those of Windows devices. */
-export type PlatformField = 'managed' | 'ownership' | 'compliance';
+export type PlatformField = 'managed' | 'ownership' | 'compliance' | 'product';
 export type SearchField = keyof typeof FIELDS | PlatformField;
 /** Words without a field do not search here, because "int" would find every device that Intune manages. */
 const ONLY_BY_NAME: ReadonlySet<SearchField> = new Set<PlatformField>(['managed', 'ownership', 'compliance']);

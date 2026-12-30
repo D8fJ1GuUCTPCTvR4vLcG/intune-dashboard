@@ -3,12 +3,12 @@ import { useMemo } from 'preact/hooks';
 import type { AppleData } from '../data/appleCatalog';
 import type { AppleHardwareData } from '../data/useAppleHardware';
 import type { PlatformsData } from '../data/usePlatforms';
-import { BEHIND_LIMIT, LONG_BEHIND, VERSION_STATUSES } from '../domain/appleRating';
+import { BEHIND_LIMIT, LONG_BEHIND, mismatchOf, VERSION_STATUSES } from '../domain/appleRating';
 import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, statusByVersion, type PlatformKpis } from '../domain/platformView';
-import { isApple, unassigned, type Platform, type PlatformDevice } from '../domain/platforms';
+import { isApple, productNameOf, unassigned, type Platform, type PlatformDevice } from '../domain/platforms';
 import { STALE_DAYS } from '../domain/risk';
 import type { SearchField } from '../domain/search';
-import { noDrillDown, toggle, type PlatformSortKey, type ViewState } from '../domain/view';
+import { filterKey, LATE_SORT_KEYS, noDrillDown, toggle, type PlatformSortKey, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { BarCard } from './charts';
 import { Card, Dialog, Empty, ExternalLink, Highlight, ProblemMessage, StatusPill, type HandlersFor } from './components';
@@ -19,7 +19,8 @@ import { SegmentedBar, Tile } from './Kpis';
 import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, versionStatusOf, type Tone } from './labels';
 import { HardwareProgress } from './HardwareProgress';
 import { ListProgress } from './ListProgress';
-import { ModelDetails } from './ModelMatch';
+import { ModelDetails, ProductNameCell, UnmatchedCard } from './ModelMatch';
+import { useSteadyOrder } from './steadyOrder';
 import { ItemTable, type ItemColumn } from './table';
 import { AppleDataBanner, behindText, latestVersionText, VersionDetails, VersionNote, VersionStatusCell } from './VersionStatus';
 
@@ -87,11 +88,17 @@ function Tiles({ platform, kpis, rated, provisional, state, update }: TilesProps
   );
 }
 
-function PlatformTable({ platform, apple, devices, state, update, onSelect }: { platform: Platform; apple: AppleData; devices: PlatformDevice[]; state: ViewState; update: Update; onSelect: (device: PlatformDevice) => void }) {
+interface PlatformTableProps extends Pick<PlatformViewProps, 'platform' | 'apple' | 'hardware' | 'devices' | 'state' | 'update' | 'onSelect'> {
+  /** Whether product names have arrived, which can change the order. */
+  arriving: boolean;
+}
+
+function PlatformTable({ platform, apple, hardware, devices, arriving, state, update, onSelect }: PlatformTableProps) {
   const i18n = useI18n();
   const { t, compare } = i18n;
   const { sort, descending } = state;
   const sorted = useMemo(() => sortPlatform(devices, { sort, descending }, compare), [devices, sort, descending, compare]);
+  const steady = useSteadyOrder(sorted, arriving && LATE_SORT_KEYS.includes(sort), `${filterKey(platform, state)} ${sort} ${String(descending)}`);
   const terms = useMemo(() => platformSearch.parse(state.q), [state.q]);
   const name = t(`view.${platform}`);
   const mark = (text: string, field: SearchField) => <Highlight text={text} terms={terms} field={field} />;
@@ -118,6 +125,15 @@ function PlatformTable({ platform, apple, devices, state, update, onSelect }: { 
     },
   ];
   if (isApple(platform)) {
+    columns.splice(columns.findIndex(({ key }) => key === 'model') + 1, 0, {
+      key: 'productName',
+      label: 'field.productName',
+      cell: (device) => <ProductNameCell device={device} loading={hardware.loading} mark={(text) => mark(text, 'product')} />,
+      title: (device) => {
+        const mismatch = mismatchOf(device);
+        return mismatch ? t(`mismatch.${mismatch}`, { name: productNameOf(device) }) : undefined;
+      },
+    });
     columns.push(
       { key: 'versionStatus', label: 'field.versionStatus', cell: (device) => <VersionStatusCell device={device} apple={apple} />, title: ({ rating }) => rating && i18n.text(rating.reason) },
       { key: 'latestVersion', label: 'field.latestVersion', descendingFirst: true, cell: ({ rating }) => latestVersionText(rating) },
@@ -125,13 +141,27 @@ function PlatformTable({ platform, apple, devices, state, update, onSelect }: { 
     );
   }
   return (
-    <Card title={t('platform.devices', { platform: name })} sub={<span role="status">{t('devices.hits', { count: devices.length })}</span>} id="devices">
+    <Card title={t('platform.devices', { platform: name })} sub={<span role="status">{t('devices.hits', { count: devices.length })}</span>}
+      id="devices"
+      actions={
+        steady.outdated && (
+          <button type="button" class="linkbtn" title={t('platform.steady')} onClick={steady.sort}>
+            {t('platform.sortAgain')}
+          </button>
+        )
+      }
+    >
       {devices.length === 0 ? (
         <Empty>{t('devices.noMatch')}</Empty>
       ) : (
-        <ItemTable items={sorted} columns={columns} keyOf={(device) => device.id} label={t('platform.table', { platform: name })} compact state={state} update={update} onSelect={onSelect} />
+        <ItemTable items={steady.items} columns={columns} keyOf={(device) => device.id} label={t('platform.table', { platform: name })} compact state={state} update={update} onSelect={onSelect} />
       )}
-      {isApple(platform) && <VersionNote />}
+      {isApple(platform) && (
+        <>
+          <p class="note">{t('productName.note')}</p>
+          <VersionNote />
+        </>
+      )}
       <p class="note">{t(`platform.serial.${platform}`)}</p>
     </Card>
   );
@@ -239,7 +269,8 @@ export function PlatformView({ platform, data, apple, hardware, all, devices, fi
             shown={SHOWN_VERSIONS}
             provisional={provisional}
           />
-          <PlatformTable platform={platform} apple={apple} devices={devices} state={state} update={update} onSelect={onSelect} />
+          {rated && <UnmatchedCard all={all} filters={filters} loading={hardware.loading} provisional={provisional} update={update} />}
+          <PlatformTable platform={platform} apple={apple} hardware={hardware} arriving={all.some((device) => device.hardware !== undefined)} devices={devices} state={state} update={update} onSelect={onSelect} />
         </>
       )}
     </>

@@ -376,6 +376,8 @@ details.banner > .row, details.banner > .btn { margin-top: 8px; }
 .mini-table tbody th { font-weight: 500; }
 .mini-table .linkbtn { padding: 0; margin-block: -3px; font-size: inherit; font-weight: inherit; }
 .table-wrap + .note, .kv + .note, .kv + .reason, .reason ~ .note, section + .note, section + .note + .note { margin-top: 8px; }
+/* Two lines, also as long as there is only one. */
+.product-name { min-height: 38px; }
 /* Long names of a status may wrap in the table. */
 .version-status { display: block; min-width: 150px; }
 .version-status .pill { white-space: normal; }

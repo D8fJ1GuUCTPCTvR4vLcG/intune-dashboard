@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createI18n } from '../../src/i18n/i18n';
 import { LANGUAGE_KEYS } from '../../src/i18n/languages';
 import { exportRows, platformExportColumns, toCsv } from '../../src/domain/export';
-import { rateDevices } from '../../src/domain/appleRating';
-import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, statusByVersion } from '../../src/domain/platformView';
-import { toPlatformDevice, type PlatformDevice } from '../../src/domain/platforms';
+import { mismatchOf, rateDevices } from '../../src/domain/appleRating';
+import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, statusByVersion, unmatchedModels } from '../../src/domain/platformView';
+import { toPlatformDevice, type HardwareReading, type PlatformDevice } from '../../src/domain/platforms';
 import { highlight } from '../../src/domain/search';
 import type { RawDevice } from '../../src/domain/types';
 import { defaultState, formatHash, isFiltered, noDeviceFilters, parseHash, stateForView, VIEWS, type ViewState } from '../../src/domain/view';
@@ -191,6 +191,80 @@ describe('version status', () => {
     expect(parseHash(formatHash('ios', state)).state).toEqual(state);
     expect(parseHash('#/macos?versionStatus=wrong&behind=1').state).toEqual(defaultState('macos'));
     expect(parseHash('#/android?versionStatus=current&behind=none&sort=behind').state).toEqual(defaultState('android'));
+    expect(isFiltered(state)).toBe(true);
+    expect(isFiltered({ ...state, ...noDeviceFilters() })).toBe(false);
+  });
+});
+
+describe('product name', () => {
+  const apple = (id: string, model: string, hardware?: HardwareReading, operatingSystem = 'macOS') => ({
+    ...(toPlatformDevice({ id, deviceName: id, operatingSystem, model, osVersion: '26.2', lastSyncDateTime: day(1) }, { companies: new Map(), now: NOW }) as PlatformDevice),
+    ...(hardware === undefined ? {} : { hardware }),
+  });
+  const rated = rateDevices(
+    [
+      apple('exact', 'MacBook Pro', { productName: 'MacBookPro18,3' }),
+      apple('mini', 'Mac mini (2018)', { productName: 'Mac99,1' }),
+      apple('new-1', 'MacBook Pro', { productName: 'Mac99,1' }),
+      apple('new-2', 'MacBook Pro', { productName: 'Mac99,1' }),
+      apple('missing', 'MacBook Pro', { productName: '' }),
+      apple('failed', 'MacBook Pro', 'failed'),
+      apple('pending', 'MacBook Pro'),
+    ],
+    appleCatalog(),
+    '2026-12-30',
+  );
+  const find = (values: Partial<ViewState>) => filterPlatform(rated, { ...defaultState('macos'), ...values }).map(({ name }) => name);
+
+  it.each([
+    ['product:macbookpro18', ['exact']],
+    ['produkt:MacBookPro18,3', ['exact']],
+    ['produktname:Mac99', ['mini', 'new-1', 'new-2']],
+    // The marketing name comes from Apple's data.
+    ['product:"14-inch, 2021"', ['exact']],
+    ['14-inch', ['exact']],
+    ['product:unbekannt', ['missing']],
+    ['modell:mini -product:mac99', []],
+  ])('finds %j', (q, expected) => expect(find({ q })).toEqual(expected));
+
+  it('filters by product name and by missing match', () => {
+    expect(find({ productName: ['Mac99,1'] })).toEqual(['mini', 'new-1', 'new-2']);
+    expect(find({ productName: [''] })).toEqual(['missing', 'failed', 'pending']);
+    expect(find({ match: ['none'] })).toEqual(['new-1', 'new-2', 'missing', 'failed', 'pending']);
+    expect(find({ match: ['model'] })).toEqual(['mini']);
+    expect(platformOptions(rated, defaultState('macos'), 'match', compare)).toEqual([['productName', 1], ['model', 1], ['none', 5]]);
+    expect(platformOptions(rated, defaultState('macos'), 'productName', compare)).toEqual([['Mac99,1', 3], ['MacBookPro18,3', 1], ['', 3]]);
+  });
+
+  it('sorts by product name and keeps missing ones last', () => {
+    const order = (descending: boolean) => sortPlatform(rated, { sort: 'productName', descending }, compare).map(({ name }) => name);
+    expect([order(false)[0], order(false).at(-1)]).toEqual(['mini', 'pending']);
+    expect([order(true)[0], order(true).at(-1)]).toEqual(['exact', 'pending']);
+  });
+
+  it('lists the reported values of devices without a match', () => {
+    expect(unmatchedModels(rated).map(({ model, device, count }) => [model, typeof device.hardware === 'object' ? device.hardware.productName : device.hardware, count])).toEqual([
+      ['MacBook Pro', 'Mac99,1', 2],
+      ['MacBook Pro', '', 1],
+      ['MacBook Pro', 'failed', 1],
+      ['MacBook Pro', undefined, 1],
+    ]);
+    expect(unmatchedModels(rateDevices([apple('x', 'x')], { ...appleCatalog(), models: {} }, '2026-12-30'))).toHaveLength(1);
+    // Without release data, there is nothing to match.
+    expect(unmatchedModels([apple('x', 'x')])).toEqual([]);
+  });
+
+  it('explains why the product name did not help', () => {
+    expect(rated.map(mismatchOf)).toEqual([null, 'notInData', 'notInData', 'notInData', 'missing', 'failed', 'pending']);
+    expect(mismatchOf(apple('x', 'x', { productName: 'Mac99,1' }))).toBeNull();
+  });
+
+  it('keeps the filters in the address of the Apple views only', () => {
+    const state = { ...defaultState('macos'), productName: ['Mac15,3', ''], match: ['none'], sort: 'productName' as const };
+    expect(formatHash('macos', state)).toBe('#/macos?productName=Mac15%2C3&productName=&match=none&sort=productName');
+    expect(parseHash(formatHash('macos', state)).state).toEqual(state);
+    expect(parseHash('#/ios?match=wrong').state).toEqual(defaultState('ios'));
+    expect(parseHash('#/android?productName=x&match=none&sort=productName').state).toEqual(defaultState('android'));
     expect(isFiltered(state)).toBe(true);
     expect(isFiltered({ ...state, ...noDeviceFilters() })).toBe(false);
   });

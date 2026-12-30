@@ -1,7 +1,7 @@
 // Filters, search, sorting and figures of the views for macOS, iOS/iPadOS and Android.
 import { inEveryLanguage } from '../i18n/languages';
-import { BEHIND_KEYS, latestFor, VERSION_STATUSES, versionKpis, type VersionKpis, type VersionStatus } from './appleRating';
-import { compareOsVersions, COMPLIANCE_STATES, MANAGED_BY, type PlatformDevice } from './platforms';
+import { BEHIND_KEYS, latestFor, MATCH_KEYS, VERSION_STATUSES, versionKpis, type VersionKpis, type VersionStatus } from './appleRating';
+import { compareOsVersions, COMPLIANCE_STATES, MANAGED_BY, productNameOf, type PlatformDevice } from './platforms';
 import { createSearch, known } from './search';
 import { UNKNOWN } from './types';
 import { APPLE_KEYS, countValues, listMatcher, PLATFORM_KEYS, sortItems, type AppleKey, type Compare, type PlatformKey, type PlatformSortKey, type ViewState } from './view';
@@ -17,6 +17,8 @@ const VALUE: Record<ListKey, (device: PlatformDevice) => string> = {
   model: (device) => device.model,
   versionStatus: ({ rating }) => rating?.status ?? UNKNOWN,
   behind: ({ rating }) => rating?.behind ?? UNKNOWN,
+  productName: productNameOf,
+  match: ({ rating }) => rating?.match.by ?? UNKNOWN,
 };
 
 /** Every value is found by its names in all languages and by the value of Graph. */
@@ -30,6 +32,8 @@ export const platformSearch = createSearch<PlatformDevice>({
   build: (device) => known(device.osVersion),
   serial: (device) => device.serialNumber,
   model: (device) => `${known(device.manufacturer)} ${known(device.model)}`,
+  // Finds the name that Apple's data has for it as well.
+  product: (device) => (device.hardware === undefined || device.hardware === 'failed' ? '' : `${known(productNameOf(device))} ${device.rating?.match.marketingName ?? ''}`),
   managed: ({ managedBy }) => {
     const name = MANAGED_BY.find((key) => key === managedBy);
     return name ? namesOf(inEveryLanguage(`managedBy.${name}`), '') : known(managedBy);
@@ -48,7 +52,7 @@ const rankOf = (compliance: string) => (COMPLIANCE_STATES as readonly string[]).
 
 /** Order of values with a fixed meaning. */
 const byOrder = (values: readonly string[]) => (a: string, b: string) => values.indexOf(a) - values.indexOf(b);
-const ORDER: Partial<Record<ListKey, Compare>> = { osVersion: compareOsVersions, compliance: byOrder(COMPLIANCE_STATES), versionStatus: byOrder(VERSION_STATUSES), behind: byOrder(BEHIND_KEYS) };
+const ORDER: Partial<Record<ListKey, Compare>> = { osVersion: compareOsVersions, compliance: byOrder(COMPLIANCE_STATES), versionStatus: byOrder(VERSION_STATUSES), behind: byOrder(BEHIND_KEYS), match: byOrder(MATCH_KEYS) };
 
 /** Options of a filter with counts that respect all other filters. */
 export const platformOptions = (devices: readonly PlatformDevice[], state: ViewState, key: ListKey, compare: Compare): [string, number][] =>
@@ -69,6 +73,27 @@ export function statusByVersion(devices: readonly PlatformDevice[], state: ViewS
     versions.set(osVersion, counts);
   }
   return new Map([...versions].map(([version, counts]) => [version, VERSION_STATUSES.flatMap((status): [VersionStatus, number][] => (counts.has(status) ? [[status, counts.get(status) ?? 0]] : []))]));
+}
+
+export interface UnmatchedModel {
+  model: string;
+  /** One of the devices, for its product name or the reason why there is none. */
+  device: PlatformDevice;
+  count: number;
+}
+
+/** Reported values of the devices whose model Apple's data does not contain, the most frequent first. */
+export function unmatchedModels(devices: readonly PlatformDevice[]): UnmatchedModel[] {
+  const models = new Map<string, UnmatchedModel>();
+  for (const device of devices) {
+    if (device.rating?.match.by !== 'none') continue;
+    const { hardware, model } = device;
+    const key = [model, typeof hardware === 'object' ? `=${hardware.productName}` : hardware].join('\n');
+    const known = models.get(key);
+    if (known) known.count += 1;
+    else models.set(key, { model, device, count: 1 });
+  }
+  return [...models.values()].sort((a, b) => b.count - a.count || (a.model < b.model ? -1 : 1));
 }
 
 /** Devices that never checked in come first. */
@@ -92,6 +117,7 @@ export function sortPlatform(devices: readonly PlatformDevice[], { sort, descend
     sync: (device) => (device.lastSync === null ? null : Date.parse(device.lastSync)),
     model: (device) => device.model || null,
     serial: (device) => device.serialNumber || null,
+    productName: (device) => productNameOf(device) || null,
     versionStatus: ({ rating }) => (rating ? VERSION_STATUSES.indexOf(rating.status) : null),
     latestVersion: (device) => (latestOf(device) === UNKNOWN ? null : (versions?.get(latestOf(device)) ?? null)),
     behind: ({ rating }) => (rating?.behind === 'none' ? 0 : (rating?.behindDays ?? null)),

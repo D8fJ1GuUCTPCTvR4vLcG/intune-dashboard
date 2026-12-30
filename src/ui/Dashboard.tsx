@@ -53,6 +53,8 @@ function useRoute() {
 
 const MORE_FILTERS: FilterKey[] = ['version', 'build', 'manufacturer'];
 const APPLE_FILTERS: FilterKey[] = [...APPLE_KEYS, ...PLATFORM_KEYS];
+/** Without release data, there is nothing to rate and to match. */
+const UNRATED_FILTERS: FilterKey[] = ['productName', ...PLATFORM_KEYS];
 const NO_PLATFORM_DEVICES: PlatformDevice[] = [];
 
 const MORE_BIOS_FILTERS: FilterKey[] = ['machine', 'bios', 'severity', 'version', 'build'];
@@ -185,7 +187,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         <Header data={{ ...data, refreshedAt, refresh }} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
         {all && onWindows && !onApps && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
         {platform && platformAll.length > 0 && (
-          <FilterBar platform more={onApple && appleCatalog ? APPLE_FILTERS : PLATFORM_KEYS} optionsOf={platformOptionsOf} state={state} update={update} results={platformItems.length} onExport={(format) => watchExport(exportPlatform(format, platform, sortPlatform(platformItems, state, compare), platforms.list.shown.complete, appleCatalog, exportContext))} />
+          <FilterBar platform apple={onApple} more={!onApple ? PLATFORM_KEYS : appleCatalog ? APPLE_FILTERS : UNRATED_FILTERS} optionsOf={platformOptionsOf} state={state} update={update} results={platformItems.length} onExport={(format) => watchExport(exportPlatform(format, platform, sortPlatform(platformItems, state, compare), platforms.list.shown.complete, appleCatalog, exportContext))} />
         )}
         <main id="main" tabIndex={-1}>
           <Scope view={view} />

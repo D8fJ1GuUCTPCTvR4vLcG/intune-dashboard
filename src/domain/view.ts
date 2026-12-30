@@ -1,6 +1,6 @@
 // State of the page: view, filters, search, sorting and paging. It lives in the URL fragment, which
 // browsers never send to the web server.
-import { BEHIND_KEYS, VERSION_STATUSES } from './appleRating';
+import { BEHIND_KEYS, MATCH_KEYS, VERSION_STATUSES } from './appleRating';
 import { BIOS_STATUSES } from './bios';
 import { COMPLIANCE_STATES, isApple, OWNERSHIPS, PLATFORMS, type Platform } from './platforms';
 import { matchesSearch, parseSearch } from './search';
@@ -21,7 +21,7 @@ export type AppKey = (typeof APP_KEYS)[number];
 export const PLATFORM_KEYS = ['managed', 'ownership', 'compliance', 'osVersion', 'model'] as const;
 export type PlatformKey = (typeof PLATFORM_KEYS)[number];
 /** Filters for macOS and iOS/iPadOS only, because Android versions are not rated. */
-export const APPLE_KEYS = ['versionStatus', 'behind'] as const;
+export const APPLE_KEYS = ['versionStatus', 'behind', 'productName', 'match'] as const;
 export type AppleKey = (typeof APPLE_KEYS)[number];
 export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS, ...APP_KEYS, ...PLATFORM_KEYS, ...APPLE_KEYS] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
@@ -37,8 +37,10 @@ export const APP_SORT_KEYS = ['app', 'publisher', 'versions', 'newest', 'share',
 export type AppSortKey = (typeof APP_SORT_KEYS)[number];
 export const PLATFORM_SORT_KEYS = ['name', 'managed', 'ownership', 'compliance', 'osVersion', 'sync', 'model', 'serial'] as const;
 /** Android has no version status. */
-export const APPLE_SORT_KEYS = [...PLATFORM_SORT_KEYS, 'versionStatus', 'latestVersion', 'behind'] as const;
+export const APPLE_SORT_KEYS = [...PLATFORM_SORT_KEYS, 'productName', 'versionStatus', 'latestVersion', 'behind'] as const;
 export type PlatformSortKey = (typeof APPLE_SORT_KEYS)[number];
+/** Their values can change while the product names are read. */
+export const LATE_SORT_KEYS: readonly ViewState['sort'][] = ['productName', 'versionStatus', 'latestVersion', 'behind'];
 export const PAGE_SIZES = [25, 50, 100, 250] as const;
 
 export interface ViewState extends Record<FilterKey, string[]> {
@@ -80,7 +82,7 @@ const MOVED: Record<string, [View, string]> = {
   risk: ['alerts', 'threats'],
 };
 
-const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [], bios: [], severity: [], machine: [], managed: [], ownership: [], compliance: [], osVersion: [], model: [], versionStatus: [], behind: [] };
+const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [], bios: [], severity: [], machine: [], managed: [], ownership: [], compliance: [], osVersion: [], model: [], versionStatus: [], behind: [], productName: [], match: [] };
 
 /** Filters that a click on a tile, chart or alert sets. Company, search, sorting and paging stay. */
 export const noDrillDown = () => ({ ...NO_LISTS, sync: 'any', unsupported: false }) satisfies Partial<ViewState>;
@@ -138,7 +140,7 @@ export const filtersApps = (state: ViewState): boolean => state.publisher.length
 export const toggle = (list: readonly string[], value: string): string[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
-const CAN_BE_UNKNOWN: readonly FilterKey[] = [...SNAPSHOT_KEYS, ...APP_KEYS, 'managed', 'osVersion', 'model'];
+const CAN_BE_UNKNOWN: readonly FilterKey[] = [...SNAPSHOT_KEYS, ...APP_KEYS, 'managed', 'osVersion', 'model', 'productName'];
 
 const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   status: PATCH_LEVELS,
@@ -150,6 +152,7 @@ const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   compliance: COMPLIANCE_STATES,
   versionStatus: VERSION_STATUSES,
   behind: BEHIND_KEYS,
+  match: MATCH_KEYS,
 };
 
 /** Values that older versions wrote in German. Their links and stored snapshots still have to work. */

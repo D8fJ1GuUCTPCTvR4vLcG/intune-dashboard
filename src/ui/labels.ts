@@ -1,6 +1,6 @@
 // Names and status colours of values with a fixed meaning.
 import { DEMO_ALERTS } from '../demo/alerts';
-import type { BehindKey, VersionStatus } from '../domain/appleRating';
+import type { BehindKey, MatchKey, VersionStatus } from '../domain/appleRating';
 import type { BiosStatus } from '../domain/bios';
 import { NO_MACHINE_TYPE } from '../domain/biosView';
 import { versionName } from '../domain/patch';
@@ -104,6 +104,8 @@ export const FILTER_LABELS: Record<FilterKey, PlainKey> = {
   model: 'field.model',
   versionStatus: 'field.versionStatus',
   behind: 'field.behind',
+  productName: 'field.productName',
+  match: 'field.match',
 };
 
 /** Version or publisher of an app. Intune often states none. */
@@ -147,6 +149,10 @@ export function filterValueLabel(i18n: I18n, key: FilterKey, value: string): str
       return versionStatusOf(i18n, value as VersionStatus).label;
     case 'behind':
       return i18n.t(`behind.${value as BehindKey}`);
+    case 'match':
+      return i18n.t(`match.${value as MatchKey}`);
+    case 'productName':
+      return value || i18n.t('value.notAvailable');
     case 'publisher':
       return orNotSpecified(i18n, value);
     case 'month':

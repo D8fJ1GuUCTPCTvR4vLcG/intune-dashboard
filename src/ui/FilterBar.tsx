@@ -369,11 +369,13 @@ export function MoreFilters({ more, checkIn = false, optionsOf, state, update }:
 interface FilterBarProps extends FiltersProps {
   /** The views for other platforms have other fields to search in, and a filter for the last check-in. */
   platform?: boolean;
+  /** Apple devices also have a product name. */
+  apple?: boolean;
   results: number;
   onExport: (format: ExportFormat) => void;
 }
 
-export function FilterBar({ more, platform = false, optionsOf, state, update, results, onExport }: FilterBarProps) {
+export function FilterBar({ more, platform = false, apple = false, optionsOf, state, update, results, onExport }: FilterBarProps) {
   const { t, rich } = useI18n();
   return (
     <div class="filterbar" role="search" aria-label={t('filter.label')}>
@@ -383,7 +385,7 @@ export function FilterBar({ more, platform = false, optionsOf, state, update, re
         results={results}
         label={t('search.label')}
         placeholder={t(platform ? 'search.platform.placeholder' : 'search.placeholder')}
-        help={platform ? [rich('search.platform.words'), rich('search.platform.fields'), rich('search.platform.phrase')] : [rich('search.help.words'), rich('search.help.fields'), rich('search.help.phrase')]}
+        help={platform ? [rich('search.platform.words'), rich('search.platform.fields'), ...(apple ? [rich('search.platform.apple')] : []), rich('search.platform.phrase')] : [rich('search.help.words'), rich('search.help.fields'), rich('search.help.phrase')]}
         onSearch={(q) => update({ q })}
       />
       <MoreFilters more={more} checkIn={platform} optionsOf={optionsOf} state={state} update={update} />
