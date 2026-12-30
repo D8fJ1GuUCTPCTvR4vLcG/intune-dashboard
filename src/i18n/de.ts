@@ -622,9 +622,9 @@ export const de = {
   'platform.versions.label': 'Geräte je {platform}-Version',
   'platform.table': '{platform}-Geräte, horizontal scrollbar',
   'platform.properties': 'Eigenschaften',
-  'platform.serial.macos': 'Apple gibt die Seriennummer von Geräten mit accountgesteuerter Benutzerregistrierung (User Enrollment) nicht weiter.',
+  'platform.serial.macos': 'Laut Apple lässt sich die Seriennummer bei einer accountgesteuerten Benutzerregistrierung (User Enrollment) nicht abfragen.',
   'platform.serial.ios': 'Bei privaten Geräten mit Benutzerregistrierung (User Enrollment) erhält Intune keine Seriennummer.',
-  'platform.serial.android': 'Bei privaten Geräten mit Arbeitsprofil kann Intune die Seriennummer oft nicht anzeigen. Ab Android 12 stellt Android sie dort nicht mehr bereit.',
+  'platform.serial.android': 'Bei manchen privaten Geräten mit Arbeitsprofil kann Intune die Seriennummer nicht anzeigen. Ab Android 12 stellt Android sie dort nicht mehr bereit.',
 
   // What the views cover
   'nav.windows': 'Windows',

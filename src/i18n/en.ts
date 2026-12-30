@@ -617,9 +617,9 @@ export const en = translation({
   'platform.versions.label': 'Devices by {platform} version',
   'platform.table': '{platform} devices, scrolls horizontally',
   'platform.properties': 'Properties',
-  'platform.serial.macos': 'Apple does not provide the serial number of devices with account-driven User Enrollment.',
+  'platform.serial.macos': 'According to Apple, the serial number cannot be queried with account-driven User Enrollment.',
   'platform.serial.ios': 'Intune receives no serial number from personal devices with User Enrollment.',
-  'platform.serial.android': 'Intune often cannot show the serial number of personally owned devices with a work profile. Android 12 and later no longer provide it there.',
+  'platform.serial.android': 'Intune cannot show the serial number of some personally owned devices with a work profile. Android 12 and later no longer provide it there.',
 
   // What the views cover
   'nav.windows': 'Windows',
