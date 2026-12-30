@@ -600,6 +600,21 @@ export const en = translation({
   // Apps
 
   // Views for macOS, iOS/iPadOS and Android
+  'appleNote.current': 'This is the newest version overall.',
+  'appleNote.currentForModel': 'This is the newest version for this model. The newest version overall is {version}.',
+  'appleNote.latestOfMajor': 'All updates of major version {major} are installed, and it still receives security updates. However, this model can run version {version}.',
+  'appleNote.latestOfMajorUnknown': 'All updates of major version {major} are installed, and it still receives security updates. The newest version overall is {version}.',
+  'appleNote.outdated': 'Major version {major} has had update {version} since {date}.',
+  'appleNote.needsMajor': 'Further updates of major version {major} only exist for other devices. This model only receives them with a newer major version, most recently {version}.',
+  'appleNote.classNeedsMajor': 'Further updates of major version {major} only exist for other devices. This device class only receives them with a newer major version.',
+  'appleNote.unsupported': 'Estimate: Major version {major} received its last security update on {date}. That was more than {days} days ago, and newer major versions have received some since.',
+  'appleNote.noNewerForModel': 'There is no newer version for this model.',
+  'appleNote.unknownModel': 'Compatibility of this model unknown. It is rated against its device class. Whether the device can run a newer major version is open.',
+  'appleNote.versionMissing': 'The release data does not contain the installed version. The rating uses the versions before and after it.',
+  'appleNote.noVersion': 'Intune reports no readable version.',
+  'appleNote.noClass': 'Model and operating system do not reveal whether this is an iPhone or an iPad.',
+  'appleNote.newerThanData': 'The release data of {date} does not contain the version, which is newer than those known there, for example a beta.',
+  'appleNote.olderThanData': 'The version is older than the release data, which starts with version {version}.',
   'platform.devices': '{platform} devices',
   'platform.loading': 'Loading the devices of all platforms…',
   'platform.loaded': { one: '{count} device loaded, including Windows.', other: '{count} devices loaded, including Windows.' },

@@ -18,6 +18,5 @@ export function parseVersionService(json: unknown): OfferedVersion[];
 export function parseMacModels(html: string, named: Record<string, number>): { name: string; identifiers: string[]; max: number }[];
 export function devicesOf(availableFor: string, models: AppleCatalog['models']): { devices: string[]; unknown: string[] };
 export function versionsOf(release: Pick<SecurityRelease, 'name' | 'availableFor'>): { item: AppleClass; version: string }[];
-export function majorOf(version: string): number;
 export function compareVersions(a: string, b: string): number;
 export function validateCatalog(catalog: AppleCatalog, previous: AppleCatalog | null, service?: OfferedVersion[] | null, minimum?: Pick<Minimum, 'models' | 'releases'>): void;

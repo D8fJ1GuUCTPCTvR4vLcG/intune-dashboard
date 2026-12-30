@@ -1,5 +1,6 @@
 // Loads Apple's sources and combines them. Network and files are passed in, so that tests can replace them.
-import { buildCatalog, buildModels, CLASSES, macOsNames, majorOf, parseEarlierPages, parseMacModels, parseModelNames, parseModelPages, parseSecurityPage, parseVersionService, validateCatalog } from './parse-apple.mjs';
+import { majorOf } from './apple-models.mjs';
+import { buildCatalog, buildModels, CLASSES, macOsNames, parseEarlierPages, parseMacModels, parseModelNames, parseModelPages, parseSecurityPage, parseVersionService, validateCatalog } from './parse-apple.mjs';
 
 export const SERVICE = 'https://gdmf.apple.com/v2/pmv';
 export const SUPPORT = 'https://support.apple.com/en-us/';

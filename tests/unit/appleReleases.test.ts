@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { isIdentifier, modelKey } from '../../scripts/lib/apple-models.mjs';
-import { compareVersions, devicesOf, majorOf, parseMacModels, parseSecurityPage, parseVersionService, validateCatalog, versionsOf } from '../../scripts/lib/parse-apple.mjs';
+import { isIdentifier, majorOf, modelKey } from '../../scripts/lib/apple-models.mjs';
+import { compareVersions, devicesOf, parseMacModels, parseSecurityPage, parseVersionService, validateCatalog, versionsOf } from '../../scripts/lib/parse-apple.mjs';
 import { refresh, type Minimum } from '../../scripts/lib/update-apple.mjs';
 import type { AppleCatalog } from '../../src/domain/appleVersions';
 

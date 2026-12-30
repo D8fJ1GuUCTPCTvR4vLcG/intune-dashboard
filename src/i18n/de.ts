@@ -605,6 +605,21 @@ export const de = {
   // Apps
 
   // Views for macOS, iOS/iPadOS and Android
+  'appleNote.current': 'Das ist die neueste Version überhaupt.',
+  'appleNote.currentForModel': 'Das ist die neueste Version für dieses Modell. Die neueste Version insgesamt ist {version}.',
+  'appleNote.latestOfMajor': 'Alle Updates der Hauptversion {major} sind installiert, und sie erhält noch Sicherheitsupdates. Dieses Modell kann aber Version {version} ausführen.',
+  'appleNote.latestOfMajorUnknown': 'Alle Updates der Hauptversion {major} sind installiert, und sie erhält noch Sicherheitsupdates. Die neueste Version insgesamt ist {version}.',
+  'appleNote.outdated': 'Für die Hauptversion {major} gibt es seit {date} das Update {version}.',
+  'appleNote.needsMajor': 'Weitere Updates der Hauptversion {major} gibt es nur für andere Geräte. Dieses Modell erhält sie nur mit einer neueren Hauptversion, zuletzt {version}.',
+  'appleNote.classNeedsMajor': 'Weitere Updates der Hauptversion {major} gibt es nur für andere Geräte. Diese Geräteklasse erhält sie nur mit einer neueren Hauptversion.',
+  'appleNote.unsupported': 'Schätzung: Die Hauptversion {major} erhielt am {date} ihr letztes Sicherheitsupdate. Das ist mehr als {days} Tage her, und neuere Hauptversionen erhielten seitdem welche.',
+  'appleNote.noNewerForModel': 'Für dieses Modell gibt es keine neuere Version.',
+  'appleNote.unknownModel': 'Kompatibilität dieses Modells unbekannt. Bewertet wird gegen die Geräteklasse. Ob das Gerät eine neuere Hauptversion ausführen kann, ist offen.',
+  'appleNote.versionMissing': 'Die installierte Version fehlt in den Release-Daten. Bewertet wird anhand der Versionen davor und danach.',
+  'appleNote.noVersion': 'Intune meldet keine lesbare Version.',
+  'appleNote.noClass': 'Modell und Betriebssystem verraten nicht, ob es ein iPhone oder ein iPad ist.',
+  'appleNote.newerThanData': 'Die Version fehlt in den Release-Daten vom {date} und ist neuer als die dort bekannten, zum Beispiel eine Beta.',
+  'appleNote.olderThanData': 'Die Version ist älter als die Release-Daten, die mit Version {version} beginnen.',
   'platform.devices': '{platform}-Geräte',
   'platform.loading': 'Geräte aller Plattformen werden geladen …',
   'platform.loaded': { one: '{count} Gerät geladen, einschließlich Windows.', other: '{count} Geräte geladen, einschließlich Windows.' },

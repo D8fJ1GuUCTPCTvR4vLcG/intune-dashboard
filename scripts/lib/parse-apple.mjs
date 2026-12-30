@@ -1,6 +1,6 @@
 // Parses Apple's version service, security releases and model pages into a compact catalog.
 // Throws when a source is incomplete or has changed, so a broken parse never replaces good data.
-import { compareIdentifiers, isIdentifier, modelKey } from './apple-models.mjs';
+import { compareIdentifiers, isIdentifier, majorOf, modelKey } from './apple-models.mjs';
 
 export const CLASSES = ['mac', 'iphone', 'ipad'];
 /** Security releases before 2018 are not read, so older versions stay out. */
@@ -23,9 +23,6 @@ function isoDate(value) {
   const month = MONTHS.indexOf(name?.toLowerCase()) + 1;
   return month > 0 ? `${year}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}` : null;
 }
-
-/** Until Catalina, the second number of macOS named the major version. */
-export const majorOf = (version) => Number(/^10\.\d+/.exec(version)?.[0] ?? version.split('.')[0]);
 
 export function compareVersions(a, b) {
   const [left, right] = [a, b].map((version) => version.split('.').map(Number));

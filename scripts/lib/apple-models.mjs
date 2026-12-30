@@ -1,4 +1,7 @@
-// Names of Apple models. Shared by the generator and the app, because both have to recognize the same names.
+// Names and versions of Apple. Shared by the generator and the app, because both have to recognize the same models.
+
+/** Until Catalina, the second number of macOS named the major version. */
+export const majorOf = (version) => Number(/^10\.\d+/.exec(version)?.[0] ?? version.split('.')[0]);
 
 /** Radio, region and storage variants, which run the same versions. */
 const VARIANTS = /\b(?:wi-?fi|cellular|global|gsm|lte|us|china|mainland|only|\d+(?: or \d+)? ?tb)\b/g;
