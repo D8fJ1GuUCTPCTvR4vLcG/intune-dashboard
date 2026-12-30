@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
 import type { AppleData } from '../data/appleCatalog';
 import type { PlatformsData } from '../data/usePlatforms';
-import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, type PlatformKpis } from '../domain/platformView';
+import { BEHIND_LIMIT, LONG_BEHIND, VERSION_STATUSES } from '../domain/appleRating';
+import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, statusByVersion, type PlatformKpis } from '../domain/platformView';
 import { isApple, unassigned, type Platform, type PlatformDevice } from '../domain/platforms';
 import { STALE_DAYS } from '../domain/risk';
 import type { SearchField } from '../domain/search';
@@ -13,13 +14,22 @@ import { Card, Dialog, Empty, ExternalLink, Highlight, ProblemMessage, StatusPil
 import { Facts, intuneUrl } from './DeviceDrawer';
 import { SyncCell } from './DeviceTable';
 import type { Update } from './FilterBar';
-import { Tile } from './Kpis';
-import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, type Tone } from './labels';
+import { SegmentedBar, Tile } from './Kpis';
+import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, versionStatusOf, type Tone } from './labels';
 import { ListProgress } from './ListProgress';
 import { ItemTable, type ItemColumn } from './table';
 import { AppleDataBanner, behindText, latestVersionText, VersionDetails, VersionNote, VersionStatusCell } from './VersionStatus';
 
-function Tiles({ platform, kpis, state, update }: { platform: string; kpis: PlatformKpis; state: ViewState; update: Update }) {
+interface TilesProps {
+  platform: string;
+  kpis: PlatformKpis;
+  /** Whether the versions are rated: always for Apple devices, never for Android. Null while the release data is missing. */
+  rated: boolean | null;
+  state: ViewState;
+  update: Update;
+}
+
+function Tiles({ platform, kpis, rated, state, update }: TilesProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const only = (list: readonly string[], value: string) => list.length === 1 && list[0] === value;
@@ -31,11 +41,36 @@ function Tiles({ platform, kpis, state, update }: { platform: string; kpis: Plat
     const pressed = only(state.compliance, value);
     return tile(label, tone, kpis[value], pressed, { compliance: pressed ? [] : [value] });
   };
+  const { assessable, status, longBehind } = kpis.versions;
+  const versionTile = (label: string, tone: Tone, count: number, pressed: boolean, patch: Partial<ViewState>, share = false) => (
+    <Tile
+      label={label}
+      tone={tone}
+      value={rated ? (share ? i18n.share(count, assessable) : i18n.number(count)) : '–'}
+      foot={!rated ? t('apple.noData') : share ? t('apple.kpi.current.foot', { number: count, count: assessable }) : t('apple.kpi.foot', { share: i18n.share(count, assessable), count: assessable })}
+      pressed={pressed}
+      onClick={() => update(patch)}
+    />
+  );
+  const statusTile = (value: 'current' | 'outdated' | 'unsupported') => {
+    const { label, tone } = versionStatusOf(i18n, value);
+    const pressed = only(state.versionStatus, value);
+    return versionTile(label, tone, status[value], pressed, { versionStatus: pressed ? [] : [value] }, value === 'current');
+  };
+  const behind = state.behind.length === LONG_BEHIND.length && LONG_BEHIND.every((key) => state.behind.includes(key));
   const personal = only(state.ownership, 'personal');
   const stale = state.sync === 'stale';
   return (
     <div class="grid-kpi even" role="group" aria-label={t('kpi.label')}>
       <Tile label={t('platform.devices', { platform })} value={i18n.number(kpis.total)} foot={t('platform.total.foot')} onClick={() => update(noDrillDown())} />
+      {rated !== false && (
+        <>
+          {statusTile('current')}
+          {statusTile('outdated')}
+          {statusTile('unsupported')}
+          {versionTile(t('apple.kpi.behind', { days: BEHIND_LIMIT }), 'serious', longBehind, behind, { behind: behind ? [] : [...LONG_BEHIND] })}
+        </>
+      )}
       {complianceTile('compliant')}
       {complianceTile('noncompliant')}
       {tile(t('kpi.stale', { days: STALE_DAYS }), 'warning', kpis.stale, stale, { sync: stale ? 'any' : 'stale' })}
@@ -120,7 +155,10 @@ export function PlatformView({ platform, data, apple, all, devices, filters, sta
   const { list, companiesProblem } = data;
   const { received } = list;
   // Each element ignores the filters that it sets itself, so that its other values stay visible.
-  const kpis = useMemo(() => platformKpis(filterPlatform(all, { ...filters, compliance: [], ownership: [], sync: 'any' })), [all, filters]);
+  const kpis = useMemo(() => platformKpis(filterPlatform(all, { ...filters, compliance: [], ownership: [], sync: 'any', versionStatus: [], behind: [] })), [all, filters]);
+  const statuses = useMemo(() => platformKpis(filterPlatform(all, { ...filters, versionStatus: [] })).versions.status, [all, filters]);
+  const parts = useMemo(() => statusByVersion(all, filters), [all, filters]);
+  const rated = isApple(platform) ? apple.data !== null || null : false;
   const versions = useMemo(() => platformOptions(all, filters, 'osVersion', compare), [all, filters, compare]);
   const others = useMemo(() => unassigned(data.devices ?? []), [data.devices]);
   return (
@@ -163,12 +201,23 @@ export function PlatformView({ platform, data, apple, all, devices, filters, sta
       {all.length > 0 && (
         <>
           {isApple(platform) && <AppleDataBanner apple={apple} />}
-          <Tiles platform={name} kpis={kpis} state={state} update={update} />
+          <Tiles platform={name} kpis={kpis} rated={rated} state={state} update={update} />
+          {rated && (
+            <Card title={t('field.versionStatus')} sub={t('hint.filter')}>
+              <SegmentedBar
+                label={t('apple.status.label')}
+                segments={VERSION_STATUSES.map((key) => ({ key, status: versionStatusOf(i18n, key), count: statuses[key] }))}
+                selected={state.versionStatus}
+                onToggle={(key) => update({ versionStatus: toggle(state.versionStatus, key) })}
+              />
+            </Card>
+          )}
           <BarCard
             title={t('platform.versions', { platform: name })}
             label={t('platform.versions.label', { platform: name })}
             column={t('field.version')}
-            bars={versions.map(([key, count]) => ({ key, name: orUnknown(i18n, key), count }))}
+            bars={versions.map(([key, count]) => ({ key, name: orUnknown(i18n, key), count, ...(rated ? { parts: (parts.get(key) ?? []).map(([status, part]) => ({ status: versionStatusOf(i18n, status), count: part })) } : {}) }))}
+            {...(rated ? { partsLabel: t('field.versionStatus') } : {})}
             total={versions.reduce((sum, [, count]) => sum + count, 0)}
             selected={state.osVersion}
             onToggle={(key) => update({ osVersion: toggle(state.osVersion, key) })}

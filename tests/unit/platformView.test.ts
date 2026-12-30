@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createI18n } from '../../src/i18n/i18n';
 import { LANGUAGE_KEYS } from '../../src/i18n/languages';
 import { exportRows, platformExportColumns, toCsv } from '../../src/domain/export';
-import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform } from '../../src/domain/platformView';
+import { rateDevices } from '../../src/domain/appleRating';
+import { filterPlatform, platformKpis, platformOptions, platformSearch, sortPlatform, statusByVersion } from '../../src/domain/platformView';
 import { toPlatformDevice, type PlatformDevice } from '../../src/domain/platforms';
 import { highlight } from '../../src/domain/search';
 import type { RawDevice } from '../../src/domain/types';
 import { defaultState, formatHash, isFiltered, noDeviceFilters, parseHash, stateForView, VIEWS, type ViewState } from '../../src/domain/view';
 import { complianceStatus, managedByLabel, orUnknown, ownershipLabel } from '../../src/ui/labels';
+import { appleCatalog } from './appleCatalog';
 
 const NOW = Date.parse('2026-06-30T12:00:00Z');
 const { compare } = createI18n('de');
@@ -51,7 +53,7 @@ describe('filters', () => {
     expect(options('managed', { compliance: ['noncompliant'], managed: ['jamf'] })).toEqual([['comanaged', 1], ['intune', 1], ['jamf', 0], ['', 1]]);
   });
 
-  it('calculates the figures of the tiles', () => expect(platformKpis(devices)).toEqual({ total: 5, compliant: 1, noncompliant: 3, stale: 3, personal: 1 }));
+  it('calculates the figures of the tiles', () => expect(platformKpis(devices)).toMatchObject({ total: 5, compliant: 1, noncompliant: 3, stale: 3, personal: 1 }));
 });
 
 describe('search', () => {
@@ -136,6 +138,61 @@ describe('URL', () => {
     const filtered = state({ managed: ['x'], ownership: ['personal'], compliance: ['error'], osVersion: ['1'], model: ['x'], company: ['x'], q: 'x', sync: 'stale' });
     expect(isFiltered({ ...filtered, ...noDeviceFilters() })).toBe(false);
     for (const key of ['managed', 'ownership', 'compliance', 'osVersion', 'model'] as const) expect(isFiltered(state({ [key]: ['x'] }))).toBe(true);
+  });
+});
+
+describe('version status', () => {
+  const apple = (id: string, values: Partial<RawDevice>) => toPlatformDevice({ id, deviceName: id, operatingSystem: 'macOS', model: 'Mac mini (2018)', lastSyncDateTime: day(1), ...values }, { companies: new Map(), now: NOW }) as PlatformDevice;
+  const rated = rateDevices(
+    [
+      apple('current', { osVersion: '26.2 (25C1)' }),
+      apple('older', { osVersion: '26.2 (25C1)', model: 'Mac mini (2024)' }),
+      apple('outdated', { osVersion: '26' }),
+      apple('ended', { osVersion: '15.2' }),
+      apple('beta', { osVersion: '28.0' }),
+      apple('unknown', { osVersion: '26.2', model: 'MacBook Pro' }),
+      apple('android', { operatingSystem: 'Android', osVersion: '16' }),
+    ],
+    appleCatalog(),
+    '2026-12-30',
+  );
+  const macs = rated.filter(({ platform }) => platform === 'macos');
+  const show = (values: Partial<ViewState>) => filterPlatform(macs, { ...defaultState('macos'), ...values }).map(({ name }) => name);
+  const order = (sort: ViewState['sort'], descending = false) => sortPlatform(macs, { sort, descending }, compare).map(({ name }) => name);
+
+  it('rates Apple devices only', () => {
+    expect(rated.filter(({ rating }) => !rating).map(({ name }) => name)).toEqual(['android']);
+  });
+
+  it('filters by status and time behind', () => {
+    expect(show({ versionStatus: ['outdated', 'unsupported'] })).toEqual(['outdated', 'ended']);
+    expect(show({ behind: ['upTo90', 'over90'] })).toEqual(['outdated', 'ended']);
+    expect(show({ behind: ['unknown'] })).toEqual(['beta', 'unknown']);
+    expect(show({ behind: ['none'], versionStatus: ['current'] })).toEqual(['current']);
+  });
+
+  it('offers the values in the order of their urgency', () => {
+    expect(platformOptions(macs, defaultState('macos'), 'versionStatus', compare)).toEqual([['unsupported', 1], ['outdated', 1], ['latestOfMajor', 2], ['current', 1], ['notAssessable', 1]]);
+    expect(platformOptions(macs, defaultState('macos'), 'behind', compare).map(([key]) => key)).toEqual(['none', 'upTo30', 'upTo90', 'unknown']);
+  });
+
+  it('sorts by status, latest version and days', () => {
+    expect(order('versionStatus')).toEqual(['ended', 'outdated', 'older', 'unknown', 'current', 'beta']);
+    expect(order('latestVersion')).toEqual(['current', 'ended', 'outdated', 'beta', 'older', 'unknown']);
+    expect(order('behind', true)).toEqual(['ended', 'outdated', 'older', 'current', 'beta', 'unknown']);
+  });
+
+  it('divides one version by status', () => {
+    expect(statusByVersion(macs, { ...defaultState('macos'), osVersion: ['26'] }).get('26.2 (25C1)')).toEqual([['latestOfMajor', 1], ['current', 1]]);
+  });
+
+  it('keeps the filters in the address of the Apple views only', () => {
+    const state = { ...defaultState('ios'), versionStatus: ['outdated', 'current'], behind: ['over90'], sort: 'behind' as const, descending: true };
+    expect(parseHash(formatHash('ios', state)).state).toEqual(state);
+    expect(parseHash('#/macos?versionStatus=wrong&behind=1').state).toEqual(defaultState('macos'));
+    expect(parseHash('#/android?versionStatus=current&behind=none&sort=behind').state).toEqual(defaultState('android'));
+    expect(isFiltered(state)).toBe(true);
+    expect(isFiltered({ ...state, ...noDeviceFilters() })).toBe(false);
   });
 });
 

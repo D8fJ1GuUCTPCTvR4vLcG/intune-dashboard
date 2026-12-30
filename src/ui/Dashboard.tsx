@@ -16,7 +16,7 @@ import { filterPlatform, platformOptions, sortPlatform } from '../domain/platfor
 import { isApple, type PlatformDevice } from '../domain/platforms';
 import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
-import { filterDevices, filterKey, filterOptions, formatHash, isFiltered, parseHash, platformOfView, PLATFORM_KEYS, sortDevices, type FilterKey, type PlatformKey, type SnapshotKey, type View } from '../domain/view';
+import { filterDevices, filterKey, filterOptions, formatHash, isFiltered, APPLE_KEYS, parseHash, platformOfView, PLATFORM_KEYS, sortDevices, type AppleKey, type FilterKey, type PlatformKey, type SnapshotKey, type View } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import type { PlainKey } from '../i18n/types';
 import { AppsView } from './AppsView';
@@ -53,6 +53,7 @@ function useRoute() {
 }
 
 const MORE_FILTERS: FilterKey[] = ['version', 'build', 'manufacturer'];
+const APPLE_FILTERS: FilterKey[] = [...APPLE_KEYS, ...PLATFORM_KEYS];
 const NO_PLATFORM_DEVICES: PlatformDevice[] = [];
 
 const MORE_BIOS_FILTERS: FilterKey[] = ['machine', 'bios', 'severity', 'version', 'build'];
@@ -115,7 +116,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         : filterOptions(onBios ? biosMatches(biosAll, filters) : (all ?? []), filters, name as SnapshotKey, compare),
     [all, onBios, biosAll, filters, compare],
   );
-  const platformOptionsOf = useCallback<OptionsOf>((name) => platformOptions(platformAll, filters, name as PlatformKey | 'company', compare), [platformAll, filters, compare]);
+  const platformOptionsOf = useCallback<OptionsOf>((name) => platformOptions(platformAll, filters, name as PlatformKey | AppleKey | 'company', compare), [platformAll, filters, compare]);
 
   useLayoutEffect(() => {
     document.title = t('app.pageTitle', { view: t(`view.${view}`) });
@@ -182,7 +183,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         <Header data={{ ...data, refreshedAt, refresh }} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
         {all && onWindows && !onApps && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
         {platform && platformAll.length > 0 && (
-          <FilterBar platform more={PLATFORM_KEYS} optionsOf={platformOptionsOf} state={state} update={update} results={platformItems.length} onExport={(format) => watchExport(exportPlatform(format, platform, sortPlatform(platformItems, state, compare), platforms.list.shown.complete, exportContext))} />
+          <FilterBar platform more={onApple && appleCatalog ? APPLE_FILTERS : PLATFORM_KEYS} optionsOf={platformOptionsOf} state={state} update={update} results={platformItems.length} onExport={(format) => watchExport(exportPlatform(format, platform, sortPlatform(platformItems, state, compare), platforms.list.shown.complete, exportContext))} />
         )}
         <main id="main" tabIndex={-1}>
           <Scope view={view} />

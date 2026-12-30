@@ -1,5 +1,6 @@
 // State of the page: view, filters, search, sorting and paging. It lives in the URL fragment, which
 // browsers never send to the web server.
+import { BEHIND_KEYS, VERSION_STATUSES } from './appleRating';
 import { BIOS_STATUSES } from './bios';
 import { COMPLIANCE_STATES, isApple, OWNERSHIPS, PLATFORMS, type Platform } from './platforms';
 import { matchesSearch, parseSearch } from './search';
@@ -19,7 +20,10 @@ export type AppKey = (typeof APP_KEYS)[number];
 /** Filters of the views for other platforms only. The company and the last check-in are filters of all views. */
 export const PLATFORM_KEYS = ['managed', 'ownership', 'compliance', 'osVersion', 'model'] as const;
 export type PlatformKey = (typeof PLATFORM_KEYS)[number];
-export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS, ...APP_KEYS, ...PLATFORM_KEYS] as const;
+/** Filters for macOS and iOS/iPadOS only, because Android versions are not rated. */
+export const APPLE_KEYS = ['versionStatus', 'behind'] as const;
+export type AppleKey = (typeof APPLE_KEYS)[number];
+export const FILTER_KEYS = [...LIST_KEYS, ...BIOS_KEYS, ...APP_KEYS, ...PLATFORM_KEYS, ...APPLE_KEYS] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 export const SEVERITY_KEYS = ['critical', 'recommended', 'optional', 'unknown'] as const;
@@ -76,7 +80,7 @@ const MOVED: Record<string, [View, string]> = {
   risk: ['alerts', 'threats'],
 };
 
-const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [], bios: [], severity: [], machine: [], managed: [], ownership: [], compliance: [], osVersion: [], model: [] };
+const NO_LISTS = { version: [], build: [], manufacturer: [], os: [], status: [], month: [], risk: [], threat: [], bios: [], severity: [], machine: [], managed: [], ownership: [], compliance: [], osVersion: [], model: [], versionStatus: [], behind: [] };
 
 /** Filters that a click on a tile, chart or alert sets. Company, search, sorting and paging stay. */
 export const noDrillDown = () => ({ ...NO_LISTS, sync: 'any', unsupported: false }) satisfies Partial<ViewState>;
@@ -117,14 +121,14 @@ const TABLE_KEYS: Record<ReturnType<typeof tableOf>, { sort: readonly ViewState[
   devices: { sort: SORT_KEYS, filters: LIST_KEYS },
   bios: { sort: BIOS_SORT_KEYS, filters: [...LIST_KEYS, ...BIOS_KEYS] },
   apps: { sort: APP_SORT_KEYS, filters: [...LIST_KEYS, ...APP_KEYS] },
-  apple: { sort: APPLE_SORT_KEYS, filters: ['company', ...PLATFORM_KEYS] },
+  apple: { sort: APPLE_SORT_KEYS, filters: ['company', ...PLATFORM_KEYS, ...APPLE_KEYS] },
   platform: { sort: PLATFORM_SORT_KEYS, filters: ['company', ...PLATFORM_KEYS] },
 };
 const sortKeysOf = (view: View) => TABLE_KEYS[tableOf(view)].sort;
 const filterKeysOf = (view: View) => TABLE_KEYS[tableOf(view)].filters;
 
 /** Filters that restrict devices. Those of other views are always empty. */
-export const DEVICE_KEYS: readonly FilterKey[] = [...LIST_KEYS, ...BIOS_KEYS, ...PLATFORM_KEYS];
+export const DEVICE_KEYS: readonly FilterKey[] = [...LIST_KEYS, ...BIOS_KEYS, ...PLATFORM_KEYS, ...APPLE_KEYS];
 
 /** Whether the devices are restricted. */
 export const isFiltered = (state: ViewState): boolean =>
@@ -144,6 +148,8 @@ const ALLOWED: Partial<Record<FilterKey, readonly string[]>> = {
   severity: SEVERITY_KEYS,
   ownership: OWNERSHIPS,
   compliance: COMPLIANCE_STATES,
+  versionStatus: VERSION_STATUSES,
+  behind: BEHIND_KEYS,
 };
 
 /** Values that older versions wrote in German. Their links and stored snapshots still have to work. */

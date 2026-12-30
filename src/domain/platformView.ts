@@ -1,12 +1,12 @@
 // Filters, search, sorting and figures of the views for macOS, iOS/iPadOS and Android.
 import { inEveryLanguage } from '../i18n/languages';
-import { latestFor, VERSION_STATUSES } from './appleRating';
+import { BEHIND_KEYS, latestFor, VERSION_STATUSES, versionKpis, type VersionKpis, type VersionStatus } from './appleRating';
 import { compareOsVersions, COMPLIANCE_STATES, MANAGED_BY, type PlatformDevice } from './platforms';
 import { createSearch, known } from './search';
 import { UNKNOWN } from './types';
-import { countValues, listMatcher, PLATFORM_KEYS, sortItems, type Compare, type PlatformKey, type PlatformSortKey, type ViewState } from './view';
+import { APPLE_KEYS, countValues, listMatcher, PLATFORM_KEYS, sortItems, type AppleKey, type Compare, type PlatformKey, type PlatformSortKey, type ViewState } from './view';
 
-type ListKey = 'company' | PlatformKey;
+type ListKey = 'company' | PlatformKey | AppleKey;
 
 const VALUE: Record<ListKey, (device: PlatformDevice) => string> = {
   company: (device) => device.company,
@@ -15,6 +15,8 @@ const VALUE: Record<ListKey, (device: PlatformDevice) => string> = {
   compliance: (device) => device.compliance,
   osVersion: (device) => device.osVersion,
   model: (device) => device.model,
+  versionStatus: ({ rating }) => rating?.status ?? UNKNOWN,
+  behind: ({ rating }) => rating?.behind ?? UNKNOWN,
 };
 
 /** Every value is found by its names in all languages and by the value of Graph. */
@@ -37,12 +39,16 @@ export const platformSearch = createSearch<PlatformDevice>({
 });
 
 export function filterPlatform(devices: readonly PlatformDevice[], state: ViewState): PlatformDevice[] {
-  const inLists = listMatcher<ListKey, PlatformDevice>(['company', ...PLATFORM_KEYS], VALUE, state);
+  const inLists = listMatcher<ListKey, PlatformDevice>(['company', ...PLATFORM_KEYS, ...APPLE_KEYS], VALUE, state);
   const terms = platformSearch.parse(state.q);
   return devices.filter((device) => inLists(device) && (state.sync === 'any' || (state.sync === 'stale') === device.stale) && platformSearch.matches(device, terms));
 }
 
 const rankOf = (compliance: string) => (COMPLIANCE_STATES as readonly string[]).indexOf(compliance);
+
+/** Order of values with a fixed meaning. */
+const byOrder = (values: readonly string[]) => (a: string, b: string) => values.indexOf(a) - values.indexOf(b);
+const ORDER: Partial<Record<ListKey, Compare>> = { osVersion: compareOsVersions, compliance: byOrder(COMPLIANCE_STATES), versionStatus: byOrder(VERSION_STATUSES), behind: byOrder(BEHIND_KEYS) };
 
 /** Options of a filter with counts that respect all other filters. */
 export const platformOptions = (devices: readonly PlatformDevice[], state: ViewState, key: ListKey, compare: Compare): [string, number][] =>
@@ -50,8 +56,20 @@ export const platformOptions = (devices: readonly PlatformDevice[], state: ViewS
     filterPlatform(devices, { ...state, [key]: [] }).map(VALUE[key]),
     state[key],
     key,
-    key === 'osVersion' ? compareOsVersions : key === 'compliance' ? (a, b) => rankOf(a) - rankOf(b) : compare,
+    ORDER[key] ?? compare,
   );
+
+/** Number of devices with each status by OS version. The same version can be the newest one for some models only. */
+export function statusByVersion(devices: readonly PlatformDevice[], state: ViewState): Map<string, [VersionStatus, number][]> {
+  const versions = new Map<string, Map<VersionStatus, number>>();
+  for (const { osVersion, rating } of filterPlatform(devices, { ...state, osVersion: [] })) {
+    if (!rating) continue;
+    const counts = versions.get(osVersion) ?? new Map<VersionStatus, number>();
+    counts.set(rating.status, (counts.get(rating.status) ?? 0) + 1);
+    versions.set(osVersion, counts);
+  }
+  return new Map([...versions].map(([version, counts]) => [version, VERSION_STATUSES.flatMap((status): [VersionStatus, number][] => (counts.has(status) ? [[status, counts.get(status) ?? 0]] : []))]));
+}
 
 /** Devices that never checked in come first. */
 const lastSeen = ({ lastSync }: PlatformDevice) => (lastSync === null ? -Infinity : Date.parse(lastSync));
@@ -87,6 +105,7 @@ export interface PlatformKpis {
   noncompliant: number;
   stale: number;
   personal: number;
+  versions: VersionKpis;
 }
 
 export function platformKpis(devices: readonly PlatformDevice[]): PlatformKpis {
@@ -97,5 +116,6 @@ export function platformKpis(devices: readonly PlatformDevice[]): PlatformKpis {
     noncompliant: count((device) => device.compliance === 'noncompliant'),
     stale: count((device) => device.stale),
     personal: count((device) => device.ownership === 'personal'),
+    versions: versionKpis(devices.map(({ rating }) => rating)),
   };
 }

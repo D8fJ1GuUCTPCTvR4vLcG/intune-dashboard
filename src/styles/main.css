@@ -268,6 +268,7 @@ button.seg:hover { filter: brightness(1.06); }
 .vbar .name { font-size: 12px; color: var(--text-2); text-align: end; overflow-wrap: anywhere; line-height: 1.1; }
 .vbar .plot { display: flex; align-items: center; gap: 5px; margin-inline-end: 48px; height: 100%; }
 .vbar .bar { flex: none; height: 21px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--series-1); }
+.vbar .bar.parts { display: flex; gap: 2px; overflow: hidden; background: transparent; }
 .vbar .plot small { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .vbar:hover .plot { background: color-mix(in srgb, var(--grid) 50%, transparent); }
 .vbar .tip { left: 108px; top: 100%; }

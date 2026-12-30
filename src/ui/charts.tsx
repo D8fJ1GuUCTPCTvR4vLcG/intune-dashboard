@@ -7,7 +7,8 @@ import { toggle, UNKNOWN_MONTH, type ViewState } from '../domain/view';
 import { useI18n } from '../i18n/context';
 import { Card, DataTable, Empty } from './components';
 import type { Update } from './FilterBar';
-import { monthLabel, orUnknown, PATCH_TONES, versionKeyLabel } from './labels';
+import { StatusIcon } from './icons';
+import { monthLabel, orUnknown, PATCH_TONES, versionKeyLabel, type Status } from './labels';
 
 /** Width of the element in pixels, so that text keeps its size on every screen. */
 function useWidth(initial: number) {
@@ -56,7 +57,9 @@ interface BarCardProps {
   label: string;
   column: string;
   /** In the order in which they appear. The short name is used where space is scarce. */
-  bars: { key: string; name: string; short?: string; count: number }[];
+  bars: { key: string; name: string; short?: string; count: number; parts?: { status: Status; count: number }[] }[];
+  /** Name of the status that divides the bars into parts. */
+  partsLabel?: string;
   total: number;
   selected: readonly string[];
   onToggle: (key: string) => void;
@@ -65,12 +68,14 @@ interface BarCardProps {
 }
 
 /** Horizontal bars with the number of devices, which set a filter. */
-export function BarCard({ title, label, column, bars, total, selected, onToggle, shown = Infinity }: BarCardProps) {
+export function BarCard({ title, label, column, bars, partsLabel, total, selected, onToggle, shown = Infinity }: BarCardProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [all, setAll] = useState(false);
   const axis = ticks(Math.max(0, ...bars.map((item) => item.count)));
   const top = axis.at(-1) ?? 1;
+  const partsText = (parts: BarCardProps['bars'][number]['parts'] = []) => parts.map(({ status, count }) => t('chart.part', { name: status.label, number: count })).join(', ');
+  const statuses = new Map(bars.flatMap(({ parts = [] }) => parts.map(({ status }) => [status.label, status])));
   return (
     <Card
       title={title}
@@ -78,8 +83,8 @@ export function BarCard({ title, label, column, bars, total, selected, onToggle,
       table={
         <DataTable
           label={label}
-          columns={[{ label: column }, { label: t('field.devices'), number: true }, { label: t('field.share'), number: true }]}
-          rows={bars.map(({ key, name, count }) => ({ key, cells: [name, i18n.number(count), i18n.share(count, total)] }))}
+          columns={[{ label: column }, { label: t('field.devices'), number: true }, { label: t('field.share'), number: true }, ...(partsLabel ? [{ label: partsLabel }] : [])]}
+          rows={bars.map(({ key, name, count, parts }) => ({ key, cells: [name, i18n.number(count), i18n.share(count, total), ...(partsLabel ? [partsText(parts)] : [])] }))}
         />
       }
     >
@@ -87,6 +92,15 @@ export function BarCard({ title, label, column, bars, total, selected, onToggle,
         <NoDevices />
       ) : (
         <>
+          {statuses.size > 0 && (
+            <div class="legend">
+              {[...statuses.values()].map((status) => (
+                <span key={status.label}>
+                  <StatusIcon tone={status.tone} /> {status.label}
+                </span>
+              ))}
+            </div>
+          )}
           <div class="vbars" role="group" aria-label={label}>
             <div class="lines" aria-hidden="true">
               {axis.map((tick) => (
@@ -95,21 +109,29 @@ export function BarCard({ title, label, column, bars, total, selected, onToggle,
                 </span>
               ))}
             </div>
-            {bars.slice(0, all ? undefined : shown).map(({ key, name, short = name, count }) => {
+            {bars.slice(0, all ? undefined : shown).map(({ key, name, short = name, count, parts }) => {
               const pressed = selected.includes(key);
+              const text = t('chart.bar', { name, count, share: i18n.share(count, total) });
               return (
                 <button
                   key={key}
                   type="button"
                   class={`vbar${selected.length > 0 && !pressed ? ' dim' : ''}`}
                   aria-pressed={pressed}
-                  aria-label={t('chart.bar', { name, count, share: i18n.share(count, total) })}
+                  aria-label={parts ? `${text} – ${partsText(parts)}` : text}
                   onClick={() => onToggle(key)}
                 >
                   <span class="name">{short}</span>
                   <span class="plot">
-                    <span class="bar" style={{ width: `${(count / top) * 100}%` }} />
+                    <span class={parts ? 'bar parts' : 'bar'} style={{ width: `${(count / top) * 100}%` }}>
+                      {parts?.map(({ status, count: part }) => (
+                        <span key={status.label} class={`fill ${status.tone}`} style={{ flexGrow: part }} />
+                      ))}
+                    </span>
                     <small>{i18n.number(count)}</small>
+                    {parts?.map(({ status }) => (
+                      <StatusIcon key={status.label} tone={status.tone} />
+                    ))}
                   </span>
                   <Tip title={name}>
                     <span>
@@ -118,6 +140,11 @@ export function BarCard({ title, label, column, bars, total, selected, onToggle,
                     <span>
                       {t('field.share')} <b>{i18n.share(count, total)}</b>
                     </span>
+                    {parts?.map(({ status, count: part }) => (
+                      <span key={status.label}>
+                        <StatusIcon tone={status.tone} /> {status.label} <b>{i18n.number(part)}</b>
+                      </span>
+                    ))}
                   </Tip>
                 </button>
               );
