@@ -295,7 +295,20 @@ Searching, sorting and filtering take less than 60 ms in both cases. The real ti
 | 200 requests in 20 seconds | 403 | 3 | 40 s | 14 MB (4 MB before) |
 | 100 requests in 60 seconds | 413 | 13 | 4.5 min | – |
 
-**Not measured yet in a real tenant:** the real limit, whether a throttled answer contains `Retry-After`, and whether the list accepts `$top` or a filter for Windows. The reference documents no parameters, so the app uses none. To measure:
+**Measured** on 2026-12-30 in a real tenant, one page after the other:
+
+| Question | Result |
+|---|---|
+| Entries per page | 50 |
+| `$top` of 100, 500 and 1,000 | Ignored, still 50 entries |
+| Filter `platform eq 'windows'` | Rejected with HTTP 400 |
+| Requests before the first `429` | 106 in 21 seconds, after a few others |
+| `Retry-After` in a `429` | Not readable in all 13 cases |
+| Complete list | 302 requests, 13 of them throttled, 203 seconds, without any action by the user |
+
+The times suggest a limit of about 100 requests per minute for this list. Because neither `$top` nor the filter saves requests, the app uses none of them.
+
+To repeat the measurement:
 
 1. Run `npm run dev`, open <http://localhost:5173/windows-dashboard/> and sign in.
 2. Open <http://localhost:5173/windows-dashboard/?measure=full> in the same tab and open the console of the browser. `?measure=1` only compares the first pages.
@@ -385,7 +398,7 @@ The build version has the format `YYYY.MM.DD.Commit`, where `Commit` is the numb
 - **Automated, on every push:** unit tests, and end-to-end tests in Chrome, Edge and Firefox against the production build. Microsoft Entra ID and Graph are simulated at the network level with synthetic data; the app and MSAL run unmodified.
 - **Languages:** the end-to-end tests open every view, dialog and error state with a German, an English and an unsupported browser language and search all visible texts and labels for the other language. Unit tests compare the dictionaries and find texts that are written directly in the code.
 - **Manual, 2026-12-29:** a tenant administrator confirmed that sign-in and the redesigned dashboard work on the live site with a real account (version 2026.12.29.36), and that the installed BIOS versions of three Lenovo devices match the Intune admin center (version 2026.12.29.45). The administrator also confirmed that the live site works in English with a real account (version 2026.12.29.60).
-- **Installed apps:** tested with synthetic data only, including the loading behavior since version 2026.12.30.77. A comparison with Discovered apps in the Intune admin center is still open.
+- **Installed apps:** automated tests use synthetic data only. Loading the complete list despite throttling was confirmed in a real tenant on 2026-12-30. A comparison with Discovered apps in the Intune admin center is still open.
 - **Simulated only:** declined consent, Conditional Access, missing roles, expired sessions and throttling.
 
 ## Known limitations
