@@ -1,15 +1,17 @@
+import type { AppleCatalog } from '../domain/appleVersions';
 import type { App, AppVersion } from '../domain/apps';
+import { SECURITY_PAUSE_DAYS } from '../domain/appleRating';
 import { lenovoSupportUrl, type BiosCatalog, type DeviceBios } from '../domain/bios';
 import { severityOf } from '../domain/biosView';
 import { appDeviceExportColumns, appExportColumns, basisOf, biosExportColumns, exportColumns, exportRows, platformExportColumns, toCsv, type AppDeviceRow, type AppsScope, type Cell, type ExportLabels } from '../domain/export';
-import type { Platform, PlatformDevice } from '../domain/platforms';
+import { isApple, type Platform, type PlatformDevice } from '../domain/platforms';
 import { localDay } from '../domain/snapshots';
 import type { Device } from '../domain/types';
 import { FILTER_KEYS, isFiltered, noAppFilters, noDeviceFilters, type ViewState } from '../domain/view';
 import type { I18n } from '../i18n/i18n';
 import type { PlainKey } from '../i18n/types';
 import type { ExportFormat } from './FilterBar';
-import { biosSeverityStatus, biosStatusOf, complianceStatus, FILTER_LABELS, filterValueLabel, managedByLabel, orNotSpecified, orUnknown, osLabel, ownershipLabel, patchStatus, threatStatus, updateRiskStatus, versionLabelOf } from './labels';
+import { biosSeverityStatus, biosStatusOf, complianceStatus, FILTER_LABELS, filterValueLabel, managedByLabel, orNotSpecified, orUnknown, osLabel, ownershipLabel, patchStatus, threatStatus, updateRiskStatus, versionLabelOf, versionStatusOf } from './labels';
 
 const labelsOf = (i18n: I18n): ExportLabels => ({
   known: (value) => orUnknown(i18n, value),
@@ -71,18 +73,26 @@ export function exportDevices(format: ExportFormat, devices: readonly Device[], 
 }
 
 /** The devices are expected to be filtered and sorted. */
-export function exportPlatform(format: ExportFormat, platform: Platform, devices: readonly PlatformDevice[], complete: boolean, context: ExportContext): Promise<void> {
+export function exportPlatform(format: ExportFormat, platform: Platform, devices: readonly PlatformDevice[], complete: boolean, apple: AppleCatalog | null, context: ExportContext): Promise<void> {
   const { i18n } = context;
   const { t } = i18n;
-  const columns = platformExportColumns(i18n, {
-    known: (value) => orUnknown(i18n, value),
-    managedBy: (device) => managedByLabel(i18n, device.managedBy),
-    ownership: (device) => ownershipLabel(i18n, device.ownership),
-    compliance: (device) => complianceStatus(i18n, device.compliance).label,
-  });
+  const labels = {
+    known: (value: string) => orUnknown(i18n, value),
+    managedBy: (device: PlatformDevice) => managedByLabel(i18n, device.managedBy),
+    ownership: (device: PlatformDevice) => ownershipLabel(i18n, device.ownership),
+    compliance: (device: PlatformDevice) => complianceStatus(i18n, device.compliance).label,
+  };
+  const columns = platformExportColumns(i18n, labels, isApple(platform) ? ({ status }) => versionStatusOf(i18n, status).label : null);
   const about = describe(context, ['field.devices', devices.length], [
     [t('about.platform'), t(`view.${platform}`)],
     ...(complete ? [] : ([[t('about.incomplete'), t('apps.partial')]] as [string, string][])),
+    ...(isApple(platform)
+      ? ([
+          [t('about.appleData'), apple ? i18n.dateTime(apple.generatedAt) : t('apple.missing')],
+          [t('field.versionStatus'), `${t('apple.checkInNote')} ${t('apple.securityNote')}`],
+          [t('about.estimate'), t('catalog.estimate', { days: SECURITY_PAUSE_DAYS })],
+        ] as [string, string][])
+      : []),
     [t('field.serialNumber'), t(`platform.serial.${platform}`)],
   ]);
   return save(format, t('export.filePlatform', { platform }), exportRows(devices, columns), columns.map((column) => column.width), about, 'export.sheetDevices', context);

@@ -1,5 +1,6 @@
 // CSV and Excel export of the current view. Both formats share one column definition.
 import type { I18n } from '../i18n/i18n';
+import { latestFor, type AppleRating } from './appleRating';
 import type { App, AppVersion } from './apps';
 import { ageInDays, biosName, type DeviceBios } from './bios';
 import { csvCell } from './csv';
@@ -76,21 +77,49 @@ export interface PlatformExportLabels {
   compliance: (device: PlatformDevice) => string;
 }
 
-/** The columns of the table in the same order, followed by the details. */
-export const platformExportColumns = ({ t }: Texts, labels: PlatformExportLabels): Column<PlatformDevice>[] => [
-  { header: t('field.device'), width: 22, value: (d) => labels.known(d.name) },
-  { header: t('field.managedBy'), width: 18, value: labels.managedBy },
-  { header: t('field.ownership'), width: 13, value: labels.ownership },
-  { header: t('field.compliance'), width: 16, value: labels.compliance },
-  { header: t('field.osVersion'), width: 22, value: (d) => labels.known(d.osVersion) },
-  { header: t('field.lastSync'), width: 22, value: (d) => d.lastSync ?? t('value.never') },
-  { header: t('field.model'), width: 22, value: (d) => labels.known(d.model) },
-  { header: t('field.serialNumber'), width: 18, value: (d) => d.serialNumber || t('value.notAvailable') },
-  { header: t('field.primaryUser'), width: 30, value: (d) => d.upn || d.user },
-  { header: t('field.company'), width: 22, value: (d) => labels.known(d.company) },
-  { header: t('field.manufacturer'), width: 16, value: (d) => labels.known(d.manufacturer) },
-  { header: t('field.intuneDeviceId'), width: 38, value: (d) => d.id },
-];
+/** Columns of the version status. The names of estimated values say so. */
+function versionColumns({ t, text }: Texts, statusOf: (rating: AppleRating) => string): Record<'table' | 'details', Column<PlatformDevice>[]> {
+  const rated = (value: (rating: AppleRating) => Cell) => ({ rating }: PlatformDevice) => (rating ? value(rating) : null);
+  return {
+    table: [
+      { header: t('field.versionStatus'), width: 34, value: ({ rating }) => (rating ? statusOf(rating) : t('apple.noData')) },
+      { header: t('field.latestVersion'), width: 14, value: rated((rating) => latestFor(rating)?.version ?? null) },
+      { header: t('export.daysBehind'), width: 14, value: rated((rating) => (rating.behind === 'none' ? 0 : rating.behindDays)) },
+    ],
+    details: [
+      { header: t('export.behindSince'), width: 14, value: rated((rating) => rating.behindSince) },
+      { header: t('export.installedReleased'), width: 14, value: rated((rating) => rating.installed?.date ?? null) },
+      { header: t('export.installedAge'), width: 14, value: rated((rating) => rating.installedDays) },
+      { header: t('apple.latestOfMajor'), width: 14, value: rated((rating) => rating.latestOfMajor?.version ?? null) },
+      { header: t('apple.latestForModel'), width: 14, value: rated((rating) => rating.latestForModel?.version ?? (rating.status === 'notAssessable' ? null : t('versionStatus.unknownModel'))) },
+      { header: t('apple.latestOverall'), width: 14, value: rated((rating) => rating.latestOverall?.version ?? null) },
+      { header: t('apple.lastSecurity'), width: 14, value: rated((rating) => rating.lastSecurity) },
+      { header: t('export.versionReason'), width: 70, value: rated(({ reason, notes }) => [reason, ...notes].map(text).join(' ')) },
+    ],
+  };
+}
+
+/** The columns of the table in the same order, followed by the details. Only Apple devices have a version status. */
+export function platformExportColumns(texts: Texts, labels: PlatformExportLabels, statusOf: ((rating: AppleRating) => string) | null = null): Column<PlatformDevice>[] {
+  const { t } = texts;
+  const version = statusOf ? versionColumns(texts, statusOf) : { table: [], details: [] };
+  return [
+    { header: t('field.device'), width: 22, value: (d) => labels.known(d.name) },
+    { header: t('field.managedBy'), width: 18, value: labels.managedBy },
+    { header: t('field.ownership'), width: 13, value: labels.ownership },
+    { header: t('field.compliance'), width: 16, value: labels.compliance },
+    { header: t('field.osVersion'), width: 22, value: (d) => labels.known(d.osVersion) },
+    { header: t('field.lastSync'), width: 22, value: (d) => d.lastSync ?? t('value.never') },
+    { header: t('field.model'), width: 22, value: (d) => labels.known(d.model) },
+    { header: t('field.serialNumber'), width: 18, value: (d) => d.serialNumber || t('value.notAvailable') },
+    ...version.table,
+    { header: t('field.primaryUser'), width: 30, value: (d) => d.upn || d.user },
+    { header: t('field.company'), width: 22, value: (d) => labels.known(d.company) },
+    { header: t('field.manufacturer'), width: 16, value: (d) => labels.known(d.manufacturer) },
+    ...version.details,
+    { header: t('field.intuneDeviceId'), width: 38, value: (d) => d.id },
+  ];
+}
 
 export interface BiosExportLabels {
   known: (value: string) => string;

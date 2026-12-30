@@ -8,7 +8,7 @@ import { toPlatformDevice, type PlatformDevice } from '../../src/domain/platform
 import { highlight } from '../../src/domain/search';
 import type { RawDevice } from '../../src/domain/types';
 import { defaultState, formatHash, isFiltered, noDeviceFilters, parseHash, stateForView, VIEWS, type ViewState } from '../../src/domain/view';
-import { complianceStatus, managedByLabel, orUnknown, ownershipLabel } from '../../src/ui/labels';
+import { complianceStatus, managedByLabel, orUnknown, ownershipLabel, versionStatusOf } from '../../src/ui/labels';
 import { appleCatalog } from './appleCatalog';
 
 const NOW = Date.parse('2026-06-30T12:00:00Z');
@@ -198,12 +198,13 @@ describe('version status', () => {
 
 describe.each(LANGUAGE_KEYS)('export in %s', (language) => {
   const i18n = createI18n(language);
-  const columns = platformExportColumns(i18n, {
-    known: (value) => orUnknown(i18n, value),
-    managedBy: (item) => managedByLabel(i18n, item.managedBy),
-    ownership: (item) => ownershipLabel(i18n, item.ownership),
-    compliance: (item) => complianceStatus(i18n, item.compliance).label,
-  });
+  const labels = {
+    known: (value: string) => orUnknown(i18n, value),
+    managedBy: (item: PlatformDevice) => managedByLabel(i18n, item.managedBy),
+    ownership: (item: PlatformDevice) => ownershipLabel(i18n, item.ownership),
+    compliance: (item: PlatformDevice) => complianceStatus(i18n, item.compliance).label,
+  };
+  const columns = platformExportColumns(i18n, labels);
   const german = language === 'de';
 
   it('contains the columns of the table first', () => {
@@ -213,6 +214,24 @@ describe.each(LANGUAGE_KEYS)('export in %s', (language) => {
         ? ['Gerät', 'Verwaltet von', 'Besitz', 'Konformität', 'Betriebssystemversion', 'Letzte Synchronisierung', 'Modell', 'Seriennummer', 'Hauptbenutzer', 'Firma', 'Hersteller', 'Intune-Geräte-ID']
         : ['Device', 'Managed by', 'Ownership', 'Compliance', 'OS version', 'Last check-in', 'Model', 'Serial number', 'Primary user', 'Company', 'Manufacturer', 'Intune device ID'],
     );
+  });
+
+  it('adds the version status of Apple devices and marks estimates', () => {
+    const macs = [['26.2 (25C1)', 'Mac mini (2024)'], ['15.2', 'Mac mini (2018)'], ['26.1', 'MacBook Pro'], ['', '']].map(([osVersion = '', model = '']) => device(model, { operatingSystem: 'macOS', osVersion, model }));
+    const [header = [], ...rows] = exportRows(rateDevices(macs, appleCatalog(), '2026-12-30'), platformExportColumns(i18n, labels, ({ status }) => versionStatusOf(i18n, status).label));
+    expect(header.slice(8, 11)).toEqual(german ? ['Versionsstatus', 'Neueste Version', 'Tage Rückstand'] : ['Version status', 'Latest version', 'Days behind']);
+    expect(rows.map((row) => row.slice(8, 11))).toEqual([
+      [german ? 'Letztes Update einer älteren Hauptversion' : 'Latest update of an older major version', '27.1', 16],
+      [german ? 'Keine Sicherheitsupdates mehr (geschätzt)' : 'No more security updates (estimated)', '26.2', 90],
+      [german ? 'Veraltet' : 'Outdated', '27.1', 29],
+      [german ? 'Nicht bewertbar' : 'Not assessable', '27.1', null],
+    ]);
+    const cell = (row: number, name: Parameters<typeof i18n.t>[0]) => rows[row]?.[header.indexOf((i18n.t as (key: string) => string)(name))];
+    expect([cell(1, 'apple.lastSecurity'), cell(1, 'export.behindSince'), cell(1, 'export.installedReleased'), cell(1, 'export.installedAge')]).toEqual(['2026-03-01', '2026-10-01', '2026-03-01', 304]);
+    expect(cell(1, 'export.versionReason')).toMatch(german ? /^Schätzung: / : /^Estimate: /);
+    expect([cell(2, 'apple.latestForModel'), cell(3, 'apple.latestForModel')]).toEqual([i18n.t('versionStatus.unknownModel'), null]);
+    // Without release data, the column says so.
+    expect(exportRows([device('x', { operatingSystem: 'macOS' })], platformExportColumns(i18n, labels, () => ''))[1]?.[8]).toBe(i18n.t('apple.noData'));
   });
 
   it('names missing values and keeps serial numbers as text', () => {

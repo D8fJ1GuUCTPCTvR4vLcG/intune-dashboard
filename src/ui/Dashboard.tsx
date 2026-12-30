@@ -183,7 +183,7 @@ export function Dashboard({ source, auth, consented }: { source: DataSource; aut
         <Header data={{ ...data, refreshedAt, refresh }} account={auth?.account ?? null} view={view} state={state} onCatalog={() => setCatalogOpen(true)} onSignOut={() => void auth?.signOut().catch(report)} />
         {all && onWindows && !onApps && <FilterBar more={onBios ? MORE_BIOS_FILTERS : MORE_FILTERS} optionsOf={optionsOf} state={state} update={update} results={onBios ? biosItems.length : devices.length} onExport={onExport} />}
         {platform && platformAll.length > 0 && (
-          <FilterBar platform more={onApple && appleCatalog ? APPLE_FILTERS : PLATFORM_KEYS} optionsOf={platformOptionsOf} state={state} update={update} results={platformItems.length} onExport={(format) => watchExport(exportPlatform(format, platform, sortPlatform(platformItems, state, compare), platforms.list.shown.complete, exportContext))} />
+          <FilterBar platform more={onApple && appleCatalog ? APPLE_FILTERS : PLATFORM_KEYS} optionsOf={platformOptionsOf} state={state} update={update} results={platformItems.length} onExport={(format) => watchExport(exportPlatform(format, platform, sortPlatform(platformItems, state, compare), platforms.list.shown.complete, appleCatalog, exportContext))} />
         )}
         <main id="main" tabIndex={-1}>
           <Scope view={view} />
