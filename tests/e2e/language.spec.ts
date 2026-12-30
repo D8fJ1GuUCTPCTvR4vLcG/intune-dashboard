@@ -259,6 +259,8 @@ test.describe('English', () => {
       await page.emulateMedia({ colorScheme });
       await mock(page, EVERYTHING);
       const check = async (name: string) => {
+        // Scrolled content under the sticky filter bar would count as too small to click.
+        await page.evaluate(() => window.scrollTo(0, 0));
         const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
         expect(violations.map(({ id, nodes }) => `${name}: ${id} ${nodes[0]?.html ?? ''}`)).toEqual([]);
       };

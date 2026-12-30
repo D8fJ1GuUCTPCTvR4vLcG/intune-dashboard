@@ -143,11 +143,11 @@ test('searches, sorts, opens details by keyboard and escapes untrusted names', a
   await expect(page.getByRole('button', { name: 'TEST-2' })).toBeFocused();
 });
 
-test('shows the build catalog', async ({ page }) => {
+test('shows the version catalog', async ({ page }) => {
   await mock(page);
   await signIn(page);
   await expectReady(page);
-  await page.getByRole('button', { name: 'Windows-Build-Katalog' }).click();
+  await page.getByRole('button', { name: 'Versionskatalog' }).click();
   await expect(page.getByRole('dialog').getByRole('row', { name: /Windows 11 25H2/ })).toContainText('KB9000600');
   await page.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -223,7 +223,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await rows(page).first().getByRole('button').click();
     await check('drawer');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Windows-Build-Katalog' }).click();
+    await page.getByRole('button', { name: 'Versionskatalog' }).click();
     await check('catalog');
   });
 }
